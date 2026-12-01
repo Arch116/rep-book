@@ -39,6 +39,130 @@ function recentBests(limit = 3) {
   return found.sort((a, b) => b.p.date.localeCompare(a.p.date)).slice(0, limit);
 }
 
+/* ---------- Training plan cards ---------- */
+
+function loadPlanCardHTML() {
+  if (Store.settings.programOn) return '';
+  return `
+    <div class="card plan-card">
+      <div class="stat-label">New training plan</div>
+      <div class="muted">Upper A, Lower A, Upper B and Lower B with runs on Wed and Sat, phases, jump work and your equipment. Your current routines and history stay as they are.</div>
+      <button class="btn block" data-home-action="load-plan">Load the training plan</button>
+    </div>`;
+}
+
+function planHeroHTML() {
+  const st = Store.settings;
+  const t = todayPlan();
+  const phase = `Phase ${st.phase} · ${PHASES[st.phase]}`;
+  const skipped = t.skipped?.length
+    ? `<div class="muted small">Skipped (missed more than a day): ${t.skipped.map(p => esc(p.routine.name)).join(', ')}</div>` : '';
+  const next = t.next ? `<div class="muted small">Next up ${t.next.when}: ${esc(t.next.label)}</div>` : '';
+  if (t.kind === 'lift') {
+    const r = t.routine;
+    const { list } = exercisesForToday(r);
+    return `
+      <div class="card home-hero">
+        <div class="stat-label">Today · ${phase}</div>
+        <div class="home-hero-name">${esc(r.name)}</div>
+        ${t.note ? `<div class="bump-line small">${esc(t.note)}</div>` : ''}
+        <div class="muted small">${list.filter(e => e.block !== 'warmup').map(e => esc(e.name)).join(' · ')}</div>
+        ${skipped}
+        <button class="btn block" data-w-action="start" data-id="${r.id}">Start ${esc(r.name)}</button>
+        <button class="btn secondary block" data-w-action="start" data-short="1" data-id="${r.id}">Short session (20–25 min)</button>
+      </div>`;
+  }
+  if (t.kind === 'run') {
+    const p = t.plan;
+    if (p.type === 'skip') {
+      return `<div class="card home-hero"><div class="stat-label">Today · ${phase}</div>
+        <div class="home-hero-name">Rest</div><div class="muted small">${esc(p.note)}</div>${next}</div>`;
+    }
+    return `
+      <div class="card home-hero">
+        <div class="stat-label">Today · ${phase}${p.optional ? ' · optional' : ''}</div>
+        <div class="home-hero-name">${esc(p.title)}</div>
+        <div>${esc(p.detail)}</div>
+        ${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ''}
+        ${skipped}
+        <a class="btn block" href="#/run">Log this run</a>
+      </div>`;
+  }
+  if (t.kind === 'done') {
+    return `
+      <div class="card home-hero">
+        <div class="stat-label">Today · ${phase}</div>
+        <div class="home-hero-name">Done for today</div>
+        <div class="muted small">${t.sessions.map(s => esc(s.routineName)).join(', ')}</div>
+        ${next}
+      </div>`;
+  }
+  return `
+    <div class="card home-hero">
+      <div class="stat-label">Today · ${phase}</div>
+      <div class="home-hero-name">Rest day</div>
+      ${t.note ? `<div class="muted small">${esc(t.note)}</div>` : ''}
+      ${skipped}${next}
+      <a class="link-btn home-other" href="#/workout">Start a workout anyway</a>
+    </div>`;
+}
+
+// Morning check-in: knee pain (each knee) and the left foot, 0-10.
+let checkinDraft = null;
+let editingCheckin = false;
+const CHECKIN_FIELDS = [['kneeL', 'Left knee'], ['kneeR', 'Right knee'], ['foot', 'Left foot']];
+function checkinCardHTML() {
+  const today = dayKey(new Date());
+  const c = checkinFor(today);
+  if (c && !editingCheckin) {
+    const flare = isFlare(c, checkinBefore(today));
+    return `
+      <div class="card checkin-card">
+        <div class="stat-label">This morning</div>
+        <div class="muted small">Knees ${c.kneeL}/${c.kneeR} · left foot ${c.foot} (out of 10)
+          <button class="link-btn inline" data-home-action="edit-checkin">Edit</button></div>
+        ${flare ? '<div class="pain-warn small">Knees are worse than before (or over 3/10): jump work is halved for a week.</div>' : ''}
+      </div>`;
+  }
+  checkinDraft = checkinDraft || (c ? { kneeL: c.kneeL, kneeR: c.kneeR, foot: c.foot } : { kneeL: null, kneeR: null, foot: null });
+  const row = ([key, label]) => `
+    <div class="checkin-row">
+      <span class="small">${label}</span>
+      <div class="pain-scale">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(v => `
+        <button class="${checkinDraft[key] === v ? 'on' : ''} ${v > 3 ? 'over' : ''}" data-checkin="${key}" data-value="${v}" aria-pressed="${checkinDraft[key] === v}" aria-label="${label} ${v} out of 10">${v}</button>`).join('')}</div>
+    </div>`;
+  return `
+    <div class="card checkin-card">
+      <div class="stat-label">Morning check-in</div>
+      <div class="muted small">Pain right now, 0–10. This decides whether runs get longer and whether jumps are cut back.</div>
+      ${CHECKIN_FIELDS.map(row).join('')}
+      <button class="btn block" data-home-action="save-checkin">Save</button>
+    </div>`;
+}
+
+function checkpointsCardHTML() {
+  const phase = Store.settings.phase;
+  const list = CHECKPOINTS.filter(cp => cp.phase === phase);
+  if (!list.length) return '';
+  return `
+    <h2 class="section-label">Checkpoints</h2>
+    ${list.map(cp => {
+      const met = checkpointMet(cp);
+      return `
+        <div class="card checkpoint-card">
+          <div class="routine-name">${esc(cp.title)}${met ? ' <span class="done-tag">Met</span>' : ''}</div>
+          ${cp.items.map(item => {
+            const ok = itemMet(item);
+            return item.auto
+              ? `<div class="cp-item ${ok ? 'ok' : ''}"><span class="cp-box" aria-hidden="true">${ok ? '✓' : ''}</span>${esc(item.text)} <span class="muted small">(automatic)</span></div>`
+              : `<button class="cp-item ${ok ? 'ok' : ''}" data-cp="${item.id}" aria-pressed="${ok}"><span class="cp-box" aria-hidden="true">${ok ? '✓' : ''}</span>${esc(item.text)}</button>`;
+          }).join('')}
+          ${met && cp.unlocks ? `<button class="btn block" data-home-action="phase-up" data-phase="${cp.unlocks}">Move up to Phase ${cp.unlocks}</button>` : ''}
+          ${met && cp.id === 'rope' ? '<div class="muted small">You can add easy jump rope to your warm-ups.</div>' : ''}
+        </div>`;
+    }).join('')}`;
+}
+
 function renderHome() {
   const routines = Store.routines;
   const sessions = Store.sessions;
@@ -48,7 +172,7 @@ function renderHome() {
       <div class="empty">
         <p>Welcome to Rep Book.<br>Start by creating a routine like Push, Pull, Deadlift or Squat.</p>
         <a class="btn" href="#/routines/new">New routine</a>
-      </div>`;
+      </div>${loadPlanCardHTML()}`;
     return;
   }
 
@@ -71,6 +195,8 @@ function renderHome() {
         <div class="muted">${mins} min · ${sets.filter(s => s.done).length} of ${sets.length} sets done</div>
         <span class="btn block">Resume workout</span>
       </a>`;
+  } else if (programOn()) {
+    hero = planHeroHTML();
   } else {
     const plan = upNext(); // from plan.js
     const next = plan?.routine;
@@ -86,7 +212,7 @@ function renderHome() {
 
   // 2. This week
   const weekStart = startOfWeek().toISOString();
-  const week = sessions.filter(s => s.startedAt >= weekStart);
+  const week = sessions.filter(s => s.startedAt >= weekStart && s.kind !== 'run'); // lifts only
   const lbs = week.reduce((sum, s) => sum + volume(s), 0);
   const last = [...sessions].sort((x, y) => y.startedAt.localeCompare(x.startedAt))[0];
   const weekTiles = `
@@ -118,7 +244,7 @@ function renderHome() {
       <div>
         <div class="routine-name">${esc(last.routineName)}</div>
         <div class="muted small">${longDate(last.startedAt)}${durationText(last) ? ` · ${durationText(last)}` : ''}</div>
-        <div class="muted small">${last.exercises.map(ex => `${esc(ex.name)} ${fmtSet(ex.type, bestSet(ex))}`).join(' · ')}</div>
+        <div class="muted small">${last.kind === 'run' ? esc(runSummary(last)) : last.exercises.map(ex => `${esc(ex.name)} ${fmtSet(ex.type, bestSet(ex))}`).join(' · ')}</div>
       </div>
       <span class="chevron" aria-hidden="true">›</span>
     </a>` : '';
@@ -135,8 +261,50 @@ function renderHome() {
       <button class="btn secondary" data-home-action="log-bw">Log</button>
     </div>`;
 
-  viewEl.innerHTML = deloadCardHTML() + hero + weekTiles + bestList + lastCard + bwCard;
+  const plan = programOn();
+  viewEl.innerHTML = loadPlanCardHTML() + deloadCardHTML() + (plan && !a ? checkinCardHTML() : '') + hero + weekTiles +
+    (plan ? checkpointsCardHTML() + '<a class="btn secondary block" href="#/history/goals">Goals</a>' : '') +
+    bestList + lastCard + bwCard;
 }
+
+viewEl.addEventListener('click', e => {
+  const c = e.target.closest('[data-checkin]');
+  if (c && checkinDraft) {
+    checkinDraft[c.dataset.checkin] = Number(c.dataset.value);
+    c.parentElement.querySelectorAll('button').forEach(b => {
+      const on = b === c;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+    });
+    return;
+  }
+  const cp = e.target.closest('[data-cp]');
+  if (cp) {
+    const boxes = Store.settings.checkpoints || {};
+    Store.setSetting('checkpoints', { ...boxes, [cp.dataset.cp]: !boxes[cp.dataset.cp] });
+    return route({ keepScroll: true });
+  }
+  const btn = e.target.closest('[data-home-action]');
+  if (!btn) return;
+  const a = btn.dataset.homeAction;
+  if (a === 'load-plan') {
+    if (!confirm('Load the training plan? This adds Upper A, Lower A, Upper B and Lower B, sets your weekly schedule (with runs), turns off the burnout finisher and sets your weekly goal to 4 lifts. Your other routines and your history stay.')) return;
+    loadTrainingPlan();
+  } else if (a === 'save-checkin') {
+    if (CHECKIN_FIELDS.some(([k]) => checkinDraft?.[k] == null)) return alert('Tap a number for each one (0 = no pain).');
+    Store.saveCheckin(dayKey(new Date()), checkinDraft);
+    checkinDraft = null;
+    editingCheckin = false;
+  } else if (a === 'edit-checkin') {
+    editingCheckin = true;
+    checkinDraft = null;
+  } else if (a === 'phase-up') {
+    const n = Number(btn.dataset.phase);
+    if (!confirm(`Move up to Phase ${n} (${PHASES[n]})? Runs, jump work and a few exercises change.`)) return;
+    setPhase(n);
+  } else return;
+  route({ keepScroll: true });
+});
 
 viewEl.addEventListener('click', e => {
   if (!e.target.closest('[data-home-action="log-bw"]')) return;

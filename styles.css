@@ -611,3 +611,65 @@ select {
 .past-name { font-weight: 600; font-size: 1.1rem; padding: 6px 10px; margin: 4px 0; }
 .times-form select { width: 100%; }
 .times-form .stat-label { margin-bottom: 10px; }
+
+/* ---------- Training plan ---------- */
+.ex-label {
+  display: inline-block; min-width: 30px; margin-right: 8px; padding: 2px 6px; border-radius: 6px;
+  background: var(--surface-2); color: var(--accent); font-size: 0.78rem; font-weight: 700; text-align: center; vertical-align: 2px;
+}
+.ex-head .ex-label { flex: none; }
+.ex-name.static { display: flex; align-items: center; }
+.plan-line { color: var(--text); opacity: 0.85; margin: 2px 0 4px; }
+.cue-line { color: var(--muted); font-style: italic; margin-bottom: 4px; }
+.card.exercise.warmup-ex { border-style: dashed; }
+.set-tag.test, .set-tag.static.test { background: #3b1f4f; color: #e2c6ff; }
+.set-tag.side, .set-tag.static.side { background: #143d36; color: #a8eadb; }
+.band-pick { width: 100%; padding: 8px 4px; font-size: 16px; }
+.pain-row button.over { color: var(--danger); }
+.pain-warn { color: var(--danger); margin: -4px 0 10px; padding-left: 37px; }
+.checkin-card .pain-warn { padding-left: 0; margin: 6px 0 0; }
+
+.plan-details { margin: 6px 0 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.plan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.field.compact span { font-size: 0.75rem; margin-bottom: 4px; }
+.field.compact input, .field.compact select { padding: 8px; } /* keep 16px+ text so iPhones don't zoom */
+
+.routine-card .routine-start { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: inherit; font: inherit; padding: 0; cursor: pointer; }
+.start-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.start-col .start-pill { border: 0; font: inherit; cursor: pointer; }
+
+.plan-card .btn { margin-top: 10px; }
+.home-hero .btn + .btn { margin-top: 8px; }
+.checkin-row { margin-top: 10px; }
+.pain-scale { display: grid; grid-template-columns: repeat(11, 1fr); gap: 3px; margin-top: 4px; }
+.pain-scale button {
+  min-height: 34px; padding: 0; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.pain-scale button.over { color: var(--danger); }
+.pain-scale button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.checkin-card .btn { margin-top: 12px; }
+
+.checkpoint-card .routine-name { margin-bottom: 6px; }
+.done-tag { font-size: 0.75rem; color: var(--accent-text); background: var(--accent); border-radius: 6px; padding: 1px 6px; vertical-align: 2px; }
+.cp-item {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 6px 0;
+  background: none; border: 0; color: var(--text); font: inherit; font-size: 0.92rem; text-align: left; cursor: pointer;
+}
+div.cp-item { cursor: default; }
+.cp-box {
+  flex: none; width: 22px; height: 22px; border: 2px solid var(--border); border-radius: 6px;
+  display: grid; place-items: center; font-size: 0.8rem; color: var(--accent-text);
+}
+.cp-item.ok .cp-box { background: var(--accent); border-color: var(--accent); }
+.checkpoint-card .btn { margin-top: 10px; }
+
+.count-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; }
+.small-stepper { grid-template-columns: 36px 44px 36px; align-items: center; }
+.small-stepper .count { text-align: center; font-weight: 600; }
+
+.goal-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.goal-value { font-weight: 700; font-size: 1.1rem; white-space: nowrap; }
+.page-seg a { flex: 1; }
+.run-form .toggle-row { margin-bottom: 10px; }
+.link-btn.block-link { display: block; margin-top: 6px; }

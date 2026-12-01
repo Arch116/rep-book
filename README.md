@@ -3,6 +3,8 @@
 A personal workout planner and log that works on phone and laptop.
 
 - Plan routines (sets, reps, weight, warm-ups, supersets) and a weekly schedule
+- Built-in training plan: Upper A / Lower A / Upper B / Lower B, phases with checkpoints, jump work, runs (run/walk to intervals, 10% weekly cap), morning knee check-in, missed-day handling, short sessions and goals
+- Weight suggestions only use what you own: plate counts (bar and cable), dumbbell list and bands
 - Log workouts with plate math, rest timer, "reps left" effort tracking and automatic weight suggestions
 - History, calendar, personal records, estimated 1-rep max and progress charts
 - Edit workouts as you go (drop sets, remove sets or exercises, update the routine to match), fix dates and times, and log workouts from before you had the app

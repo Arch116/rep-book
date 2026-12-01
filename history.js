@@ -61,6 +61,7 @@ function pastFormHTML() {
 function renderHistory(sessionId, extra) {
   if (sessionId === 'progress') return renderProgress(extra);
   if (sessionId === 'records') return renderRecords();
+  if (sessionId === 'goals') return renderGoals();
   if (sessionId) return renderSessionDetail(sessionId);
 
   const sessions = [...Store.sessions].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -83,7 +84,7 @@ function renderHistory(sessionId, extra) {
       month = m;
     }
     const setCount = s.exercises.reduce((n, ex) => n + ex.sets.filter(x => !x.warmup && !x.drop).length, 0);
-    const highlights = s.exercises.map(ex => `${esc(ex.name)} ${fmtSet(ex.type, bestSet(ex))}`).join(' · ');
+    const highlights = s.kind === 'run' ? esc(runSummary(s)) : s.exercises.map(ex => `${esc(ex.name)} ${fmtSet(ex.type, bestSet(ex))}`).join(' · ');
     html += `
       <a class="card routine-card" href="#/history/${s.id}">
         <div>
@@ -91,7 +92,7 @@ function renderHistory(sessionId, extra) {
             <span class="routine-name">${esc(s.routineName)}</span>
             <span class="muted small">${longDate(s.startedAt)}</span>
           </div>
-          <div class="muted">${setCount} working set${setCount === 1 ? '' : 's'}${s.finishedAt ? ` · ${durationText(s)}` : ''}</div>
+          <div class="muted">${s.kind === 'run' ? 'Run' : `${setCount} working set${setCount === 1 ? '' : 's'}`}${s.finishedAt ? ` · ${durationText(s)}` : ''}</div>
           <div class="muted small">${highlights}</div>
         </div>
         <span class="chevron" aria-hidden="true">›</span>
@@ -121,7 +122,7 @@ function renderSessionDetail(sessionId) {
   const s = Store.sessions.find(x => x.id === sessionId);
   if (!s) { location.hash = '#/history'; return; }
 
-  const vol = volume(s);
+  const vol = s.kind === 'run' ? 0 : volume(s);
   const stats = [
     `${longDate(s.startedAt)}, ${clock(s.startedAt)}`,
     durationText(s),
@@ -133,13 +134,13 @@ function renderSessionDetail(sessionId) {
     let working = 0;
     const rows = ex.sets.map(set => `
       <div class="detail-row ${isTime ? 'timed' : ''}">
-        <span class="set-tag static ${set.warmup ? 'warm' : set.drop ? 'drop' : ''}">${set.warmup ? 'W' : set.drop ? 'D' : ++working}</span>
+        <span class="set-tag static ${set.warmup ? 'warm' : set.drop ? 'drop' : set.test ? 'test' : set.side ? 'side' : ''}">${set.warmup ? 'W' : set.drop ? 'D' : set.test ? 'T' : set.side ? set.side : ++working}</span>
         ${isTime
           ? `<span>${set.seconds ?? '–'} sec</span><span>${set.weight ? `${set.weight} lbs` : ''}</span>`
-          : `<span>${set.reps ?? '–'} reps</span><span>${ex.type === 'bodyweight'
+          : `<span>${set.reps ?? '–'} reps</span><span>${set.band ? `${esc(set.band)} band` : ex.type === 'bodyweight'
               ? (set.weight ? `+${set.weight} lbs` : 'bodyweight')
               : `${set.weight ?? '–'} lbs`}</span>`}
-        <span class="muted small">${[set.target ? `target ${fmtSet(ex.type, set.target)}` : '', set.rpe ? `${10 - set.rpe === 4 ? '4+' : 10 - set.rpe} left` : ''].filter(Boolean).join(' · ')}</span>
+        <span class="muted small">${[set.target ? `target ${fmtSet(ex.type, set.target)}` : '', set.rpe ? `${10 - set.rpe === 4 ? '4+' : 10 - set.rpe} left` : '', set.pain != null ? `knee ${set.pain}/10` : ''].filter(Boolean).join(' · ')}</span>
       </div>`).join('');
     return `
       <div class="card exercise">
@@ -155,6 +156,7 @@ function renderSessionDetail(sessionId) {
     ${editingTimes === s.id ? timesFormHTML(s) : `
       <p class="muted small hint">${stats}
         <button class="link-btn inline" data-h-action="edit-times">Edit date &amp; time</button></p>`}
+    ${s.kind === 'run' ? `<div class="card"><div class="stat-label">Run</div><div>${esc(runSummary(s))}</div></div>` : ''}
     ${s.notes ? `<div class="card"><div class="muted small">Notes</div><div class="note-text">${esc(s.notes)}</div></div>` : ''}
     ${cards}
     <div class="editor-actions">

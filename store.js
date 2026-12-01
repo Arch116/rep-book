@@ -21,8 +21,14 @@ const Store = (() => {
   //           settingsChangedAt says which device changed them last
   // exerciseNotes: { "bench press": { text, updatedAt } } pinned notes shown every time
   // bodyweights: [{ id, date, lbs, updatedAt }] one entry per day at most
-  const empty = () => ({ routines: [], sessions: [], active: null, activeChangedAt: null, deleted: [],
-    settings: {}, settingsChangedAt: null, exerciseNotes: {}, bodyweights: [] });
+  // checkins: [{ id, day: "2026-12-01", kneeL, kneeR, foot, updatedAt }] morning
+  //           pain check (0-10), one per day at most
+  // sessions with kind 'run' are runs: { id, kind: 'run', startedAt, finishedAt,
+  //           routineName, exercises: [], run: { plan, minutes, jogMinutes, ... } }
+  // version: shape of this data (see migrate below)
+  const VERSION = 2;
+  const empty = () => ({ version: VERSION, routines: [], sessions: [], active: null, activeChangedAt: null, deleted: [],
+    settings: {}, settingsChangedAt: null, exerciseNotes: {}, bodyweights: [], checkins: [] });
 
   // What each setting is until you change it.
   const DEFAULT_SETTINGS = {
@@ -36,7 +42,22 @@ const Store = (() => {
     autoIncrease: true,       // suggest more weight after hitting every rep
     incUpper: 5,
     incLower: 10,
-    maxDumbbell: 0,           // heaviest dumbbell you own (0 = no limit)
+    maxDumbbell: 0,           // (old) heaviest dumbbell; replaced by `dumbbells`
+    // Equipment. Weight suggestions only use weights you can actually load.
+    plateCounts: { 45: 2, 35: 2, 25: 2, 15: 2, 10: 2, 5: 0, 2.5: 0, 1.25: 0 }, // pairs of each plate
+    dumbbells: [10, 15, 20, 25, 30, 40, 50], // dumbbell weights you own (pairs)
+    bands: [                  // lightest to heaviest
+      { name: 'Yellow', range: '5–15' }, { name: 'Red', range: '15–35' }, { name: 'Black', range: '25–65' },
+      { name: 'Purple', range: '35–85' }, { name: 'Green', range: '50–125' },
+    ],
+    // Training plan (program.js).
+    programOn: false,         // the training plan is loaded: Home follows it
+    phase: 1,                 // 1 Return, 2 Build, 3 Performance
+    phaseStartedAt: null,
+    checkpoints: {},          // { 'p2-calf': true } boxes you've ticked
+    goals: { bodyweightFrom: 239, bodyweightTo: 205, bodyweightBy: '2027-06-01', pullups: 15,
+      bench: 315, squat: 350, deadlift: 405, pushups: 100, fiveK: 25 * 60 },
+    dunkedAt: null,
     weeklyGoal: 4,            // workouts per week (0 = no goal)
     askEffort: true,          // ask "reps left in the tank" after each set
     effortEarly: '2-3',       // aim: reps left on every working set but the last
@@ -60,7 +81,19 @@ const Store = (() => {
     }
   }
 
-  let data = load();
+  // Brings older saved data up to date. Safe to run more than once (both of
+  // your devices run it, and sync can bring back an older copy).
+  function migrate(d) {
+    if (!Array.isArray(d.checkins)) d.checkins = [];
+    if (!Array.isArray(d.bodyweights)) d.bodyweights = [];
+    // Version 2: equipment lists, per-exercise targets and the training plan.
+    // Old settings stay as fallbacks for exercises without their own targets,
+    // so nothing needs rewriting.
+    if (!(d.version >= VERSION)) d.version = VERSION;
+    return d;
+  }
+
+  let data = migrate(load());
   const byDate = (a, b) => a.startedAt.localeCompare(b.startedAt);
   data.sessions.sort(byDate);
 
@@ -94,7 +127,7 @@ const Store = (() => {
 
     // Used by sync.js.
     getData() { return data; },
-    replaceData(next) { data = { ...empty(), ...next }; data.sessions.sort(byDate); writeLocal(); },
+    replaceData(next) { data = migrate({ ...empty(), ...next }); data.sessions.sort(byDate); writeLocal(); },
     // Removes this device's copy (used when signing out). Your account keeps it.
     clearLocal() {
       data = empty();
@@ -117,6 +150,25 @@ const Store = (() => {
     deleteBodyweight(entryId) {
       data.bodyweights = (data.bodyweights || []).filter(b => b.id !== entryId);
       data.deleted.push(entryId);
+      save();
+    },
+
+    // Morning check-in: knee pain (each knee) and left foot, 0-10.
+    get checkins() { return [...(data.checkins || [])].sort((a, b) => a.day.localeCompare(b.day)); },
+    saveCheckin(day, values) {
+      const list = data.checkins || [];
+      const existing = list.find(c => c.day === day);
+      if (existing) Object.assign(existing, values, { updatedAt: now() });
+      else list.push({ id: id(), day, ...values, updatedAt: now() });
+      data.checkins = list;
+      save();
+    },
+
+    // A run (or any session you build yourself) straight into history.
+    addSession(session) {
+      session.updatedAt = now();
+      data.sessions.push(session);
+      data.sessions.sort(byDate);
       save();
     },
 
@@ -197,7 +249,7 @@ const Store = (() => {
       delete s.past;
       s.exercises = s.exercises
         .filter(ex => !ex.skipped)
-        .map(({ last, bump, progressNote, deload, showTools, skipped, ...ex }) => ({ ...ex, sets: ex.sets.filter(set => set.done) }))
+        .map(({ last, bump, up, progressNote, deload, showTools, skipped, skipReason, ...ex }) => ({ ...ex, sets: ex.sets.filter(set => set.done) }))
         .filter(ex => ex.sets.length);
       s.updatedAt = now();
       data.sessions.push(s);
@@ -227,14 +279,19 @@ const Store = (() => {
 
     // The most recent time (by date) this exercise was done (matched by id, then by name).
     lastPerformance(exercise) {
+      return this.lastPerformances(exercise, 1)[0] || null;
+    },
+    // The last few times, newest first.
+    lastPerformances(exercise, count) {
       const name = exercise.name.trim().toLowerCase();
-      for (let i = data.sessions.length - 1; i >= 0; i--) {
+      const found = [];
+      for (let i = data.sessions.length - 1; i >= 0 && found.length < count; i--) {
         const s = data.sessions[i];
         const ex = s.exercises.find(e => e.id === exercise.id) ||
                    s.exercises.find(e => e.name.trim().toLowerCase() === name);
-        if (ex) return { date: s.startedAt, sets: ex.sets };
+        if (ex) found.push({ date: s.startedAt, sets: ex.sets });
       }
-      return null;
+      return found;
     },
   };
 })();

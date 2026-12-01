@@ -7,11 +7,12 @@
 //   number and never change, so the saved copy is used straight away.
 // - Your data going to and from Supabase is never touched here.
 
-const CACHE = 'workout-app-v1';
+const CACHE = 'workout-app-v2';
 
 const APP_FILES = [
   './', 'index.html', 'styles.css', 'config.js', 'store.js', 'sync.js', 'app.js',
   'workout.js', 'history.js', 'progress.js', 'plan.js', 'home.js', 'account.js', 'backup.js',
+  'equipment.js', 'program.js', 'runs.js', 'goals.js',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 const LIBRARIES = [

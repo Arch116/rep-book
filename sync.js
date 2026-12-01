@@ -77,8 +77,13 @@ const Sync = (() => {
     }
 
     const bodyweights = combine(a.bodyweights, b.bodyweights, newer);
+    const checkins = combine(a.checkins, b.checkins, newer);
 
-    return { routines, sessions, deleted, active: active || null, activeChangedAt, settings, settingsChangedAt, exerciseNotes, bodyweights };
+    // Anything this version of the app doesn't know about (added by a newer
+    // version on your other device) is kept rather than dropped.
+    const unknown = { ...b, ...a };
+    return { ...unknown, version: Math.max(a.version || 1, b.version || 1), routines, sessions, deleted, active: active || null,
+      activeChangedAt, settings, settingsChangedAt, exerciseNotes, bodyweights, checkins };
   }
 
   async function syncNow() {

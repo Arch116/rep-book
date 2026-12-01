@@ -97,9 +97,58 @@ function setRow(ex, exIndex, set, setIndex, workingNumber) {
     </div>`;
 }
 
-function exerciseCard(ex, i, count) {
+// Plan details (rest, effort, rep range…) open in the editor, by exercise id.
+const openPlanDetails = new Set();
+
+function planDetailsHTML(ex, i) {
+  const attrs = `data-ex="${i}"`;
+  const select = (key, options, label) => `
+    <label class="field compact"><span>${label}</span>
+      <select data-pfield="${key}" ${attrs}>${options.map(([v, t]) => `<option value="${v}" ${String(ex[key] ?? '') === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  const number = (key, value, label, placeholder = '') => `
+    <label class="field compact"><span>${label}</span>
+      <input type="number" inputmode="numeric" min="0" data-pfield="${key}" ${attrs} value="${value ?? ''}" placeholder="${placeholder}"></label>`;
+  const text = (key, label, placeholder = '') => `
+    <label class="field compact"><span>${label}</span>
+      <input data-pfield="${key}" ${attrs} value="${esc(ex[key] ?? '')}" placeholder="${placeholder}"></label>`;
+  const toggle = (key, label) => `
+    <button class="toggle-row" data-action="ptoggle" data-key="${key}" ${attrs} aria-pressed="${!!ex[key]}">
+      <span class="toggle ${ex[key] ? 'on' : ''}" aria-hidden="true"></span>${label}</button>`;
+  return `
+    <div class="plan-details">
+      <div class="plan-grid">
+        ${number('repMax', ex.repMax, 'Top of rep range', 'fixed')}
+        ${select('perSide', [['', '–'], ['leg', 'Each leg'], ['arm', 'Each arm'], ['side', 'Each side']], 'Reps counted')}
+        ${number('restMin', ex.rest?.[0], 'Rest (sec)', 'default')}
+        ${number('restMax', ex.rest?.[1], 'Up to (sec)')}
+        ${select('effort', [['', 'Default (Settings)'], ...Object.entries(EFFORTS).map(([k, v]) => [k, v.text])], 'Effort target')}
+        ${select('progression', [['', 'Automatic'], ['barbell', 'Barbell jumps'], ['double', 'Reps, then weight'], ['none', 'No suggestions']], 'Weight suggestions')}
+        ${select('phases', [['', 'All phases'], ['1', 'Phase 1 only'], ['2,3', 'Phase 2 and 3'], ['3', 'Phase 3 only']], 'When')}
+        ${text('tempo', 'Tempo (up-pause-down)', '3-0-3')}
+      </div>
+      ${text('cue', 'Coaching note', 'e.g. High pulley, rope')}
+      ${toggle('main', 'Main lift (kept in a short session)')}
+      ${ex.type === 'weight' ? toggle('lower', 'Leg or hip lift (bigger jumps)') : ''}
+      ${toggle('askPain', 'Ask about knee pain after each set')}
+      ${toggle('block', 'Warm-up exercise')}
+    </div>`;
+}
+
+function exerciseCard(ex, i, count, label) {
+  if (ex.kind === 'jumps') {
+    return `
+      <div class="card exercise">
+        <div class="ex-head">
+          <div class="ex-name static">${label ? `<span class="ex-label">${label}</span>` : ''}Jump work</div>
+          <button class="icon-btn" data-action="move-up" data-ex="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+          <button class="icon-btn" data-action="move-down" data-ex="${i}" ${i === count - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+          <button class="icon-btn" data-action="remove-ex" data-ex="${i}" aria-label="Remove exercise">×</button>
+        </div>
+        <p class="muted small no-top">About 4 minutes, filled in for your phase each time (${ex.jumpDay === 'tue' ? 'Tuesday' : 'Friday'} jumps). Halved in a lighter week or after a knee flare-up.</p>
+      </div>`;
+  }
   let working = 0;
-  const rows = ex.sets.map((s, j) => setRow(ex, i, s, j, s.warmup ? '' : ++working)).join('');
+  const rows = ex.sets.map((s, j) => setRow(ex, i, s, j, s.warmup ? '' : s.side ? s.side : ++working)).join('');
   const isTime = ex.type === 'time';
   const headers = isTime
     ? '<span>Set</span><span>Seconds</span><span>lbs</span><span></span>'
@@ -107,7 +156,7 @@ function exerciseCard(ex, i, count) {
   return `
     <div class="card exercise">
       <div class="ex-head">
-        <input class="ex-name" data-field="ex-name" data-ex="${i}" value="${esc(ex.name)}" placeholder="Exercise name" aria-label="Exercise name">
+        ${label ? `<span class="ex-label">${label}</span>` : ''}<input class="ex-name" data-field="ex-name" data-ex="${i}" value="${esc(ex.name)}" placeholder="Exercise name" aria-label="Exercise name">
         <button class="icon-btn" data-action="move-up" data-ex="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
         <button class="icon-btn" data-action="move-down" data-ex="${i}" ${i === count - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
         <button class="icon-btn" data-action="remove-ex" data-ex="${i}" aria-label="Remove exercise">×</button>
@@ -116,16 +165,19 @@ function exerciseCard(ex, i, count) {
         ${Object.entries(TYPES).map(([key, label]) => `
           <button data-action="type" data-ex="${i}" data-type="${key}" class="${ex.type === key ? 'on' : ''}">${label}</button>`).join('')}
       </div>
+      <label class="field compact"><span>Equipment</span>
+        <select data-pfield="equipment" data-ex="${i}">
+          ${Object.entries(EQUIPMENT).map(([k, v]) => `<option value="${k}" ${equipmentOf(ex) === k ? 'selected' : ''}>${v}</option>`).join('')}
+        </select></label>
       ${ex.type === 'weight' ? `
-        <button class="toggle-row" data-action="barbell" data-ex="${i}" aria-pressed="${isBarbell(ex)}">
-          <span class="toggle ${isBarbell(ex) ? 'on' : ''}" aria-hidden="true"></span>Barbell: show plates to load
-        </button>
         <button class="toggle-row" data-action="auto-warmups" data-ex="${i}" aria-pressed="${!!ex.autoWarmups}">
           <span class="toggle ${ex.autoWarmups ? 'on' : ''}" aria-hidden="true"></span>Add warm-up sets automatically
         </button>` : ''}
       <div class="set-row head ${isTime ? 'timed' : ''}">${headers}</div>
       ${rows}
       <button class="link-btn" data-action="add-set" data-ex="${i}">+ Add set</button>
+      <button class="link-btn block-link" data-action="plan-details" data-ex="${i}" aria-expanded="${openPlanDetails.has(ex.id)}">${openPlanDetails.has(ex.id) ? 'Hide' : 'Show'} rest, effort and more</button>
+      ${openPlanDetails.has(ex.id) ? planDetailsHTML(ex, i) : ''}
       ${i < count - 1 ? `
         <button class="toggle-row superset-toggle" data-action="superset" data-ex="${i}" aria-pressed="${!!ex.supersetNext}">
           <span class="toggle ${ex.supersetNext ? 'on' : ''}" aria-hidden="true"></span>Superset with the next exercise
@@ -141,7 +193,8 @@ function renderEditor() {
       <input data-field="name" value="${esc(draft.name)}" placeholder="e.g. Push">
     </label>
     <p class="muted small hint">Tap a set number to mark it as a warm-up (W).</p>
-    ${draft.exercises.map((ex, i) => exerciseCard(ex, i, draft.exercises.length)).join('')}
+    ${(() => { const labels = draft.planKey ? exerciseLabels(draft.exercises) : [];
+      return draft.exercises.map((ex, i) => exerciseCard(ex, i, draft.exercises.length, labels[i])).join(''); })()}
     <button class="btn secondary block" data-action="add-ex">+ Add exercise</button>
     <div class="editor-actions">
       <button class="btn block" data-action="save">Save routine</button>
@@ -151,12 +204,30 @@ function renderEditor() {
     </div>`;
 }
 
+// A plan detail from the editor (rest, effort, rep range…). Empty = default.
+function setPlanField(ex, key, value) {
+  const num = value === '' ? null : Number(value);
+  const clear = k => { delete ex[k]; };
+  if (key === 'restMin' || key === 'restMax') {
+    const rest = [...(ex.rest || [null, null])];
+    rest[key === 'restMin' ? 0 : 1] = num;
+    if (rest[0] == null) clear('rest');
+    else ex.rest = [rest[0], rest[1] ?? rest[0]];
+  } else if (key === 'repMax') {
+    if (num) ex.repMax = num; else clear('repMax');
+  } else if (key === 'phases') {
+    if (value) ex.phases = value.split(',').map(Number); else clear('phases');
+  } else if (value === '') clear(key);
+  else ex[key] = value;
+}
+
 // Typing in a box updates the draft without redrawing (so the keyboard stays open).
 viewEl.addEventListener('input', e => {
   const t = e.target;
   const field = t.dataset.field;
-  if (!draft || !field) return;
+  if (!draft || (!field && !t.dataset.pfield)) return;
   const ex = draft.exercises[t.dataset.ex];
+  if (t.dataset.pfield) return setPlanField(draft.exercises[t.dataset.ex], t.dataset.pfield, t.value);
   if (field === 'name') draft.name = t.value;
   else if (field === 'ex-name') ex.name = t.value;
   else ex.sets[t.dataset.set][field] = t.value === '' ? null : Number(t.value);
@@ -187,9 +258,16 @@ viewEl.addEventListener('click', e => {
     case 'type':
       ex.type = btn.dataset.type;
       break;
-    case 'barbell':
-      ex.barbell = !isBarbell(ex);
+    case 'plan-details':
+      if (openPlanDetails.has(ex.id)) openPlanDetails.delete(ex.id); else openPlanDetails.add(ex.id);
       break;
+    case 'ptoggle': {
+      const key = btn.dataset.key;
+      if (key === 'block') { if (ex.block) delete ex.block; else ex.block = 'warmup'; }
+      else if (ex[key]) delete ex[key];
+      else ex[key] = true;
+      break;
+    }
     case 'auto-warmups':
       ex.autoWarmups = !ex.autoWarmups;
       break;
@@ -257,19 +335,21 @@ function saveDraft() {
 function route({ keepScroll = false } = {}) {
   const [tab, param, extra] = location.hash.replace('#/', '').split('/');
   const page = tab === 'account' ? 'settings' : tab; // old #/account links open Settings
-  const name = ['home', 'routines', 'workout', 'history', 'settings'].includes(page) ? page : 'home';
+  const name = ['home', 'routines', 'workout', 'history', 'settings', 'run'].includes(page) ? page : 'home';
+  if (name !== 'run') runDraft = null;
 
   if (!(name === 'routines' && param)) draft = null; // leaving the editor discards the draft
 
   if (name === 'home') renderHome();
   else if (name === 'routines' && param) openEditor(param);
   else if (name === 'routines') renderRoutineList();
+  else if (name === 'run') renderRunLog();
   else if (name === 'workout') renderWorkout();
   else if (name === 'settings') renderSettings();
   else renderHistory(param, extra);
 
   document.querySelectorAll('.tabbar a').forEach(a =>
-    a.classList.toggle('active', a.dataset.tab === name));
+    a.classList.toggle('active', a.dataset.tab === (name === 'run' ? 'home' : name)));
   if (!keepScroll) window.scrollTo(0, 0);
 }
 

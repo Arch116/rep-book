@@ -46,6 +46,7 @@ function historySwitch(active) {
       <a href="#/history" class="${active === 'workouts' ? 'on' : ''}">Workouts</a>
       <a href="#/history/progress" class="${active === 'progress' ? 'on' : ''}">Progress</a>
       <a href="#/history/records" class="${active === 'records' ? 'on' : ''}">Records</a>
+      <a href="#/history/goals" class="${active === 'goals' ? 'on' : ''}">Goals</a>
     </div>`;
 }
 

@@ -72,7 +72,7 @@ function deloadCardHTML() {
     return `
       <div class="card deload-card">
         <div class="stat-label">Lighter week</div>
-        <div class="muted">Working sets start at ${st.deloadPercent}% of your usual weight until ${ends.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}.</div>
+        <div class="muted">Working sets start at ${st.deloadPercent}% of your usual weight until ${ends.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}. Runs stay easy and jump work is halved.</div>
         <button class="link-btn" data-plan-action="end-deload">End lighter week early</button>
       </div>`;
   }
