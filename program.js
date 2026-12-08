@@ -41,59 +41,71 @@ const pushupMax = () => planEx('Push-ups', { type: 'bodyweight', equipment: 'bod
 const negatives = () => planEx('Pull-up negatives', { type: 'bodyweight', equipment: 'bodyweight', effort: 'pullup', rest: [60, 60],
   pullup: 'negatives', cue: '5-sec lowering.', progression: 'none', sets: planSets(2, 3) });
 
+// One core exercise a day, each a different kind: hanging leg raise (Upper A),
+// Pallof press (Lower A), dead bug (Upper B), side plank (Lower B).
+const CORE = {
+  legRaise: () => planEx('Hanging leg raise', { type: 'bodyweight', equipment: 'bodyweight', effort: 'moderate', rest: [60, 60], progression: 'none', sets: planSets(3, 10) }),
+  pallof: () => planEx('Band Pallof press', { type: 'bodyweight', equipment: 'band', effort: 'moderate', rest: [60, 60], perSide: 'side', progression: 'none', sets: planSets(3, 10) }),
+  deadBug: () => planEx('Dead bug', { type: 'bodyweight', equipment: 'bodyweight', effort: 'moderate', rest: [45, 45], perSide: 'side', progression: 'none',
+    cue: 'Low back pressed into the floor; slow, opposite arm and leg.', sets: planSets(3, 8) }),
+  sidePlank: () => planEx('Side plank', { type: 'time', equipment: 'bodyweight', effort: 'quality', rest: [45, 45], progression: 'none',
+    cue: 'Each side: do both sides, then rest. Stop when your hips start to sag.', sets: planSets(2, null, null, { seconds: 30 }) }),
+};
+const deadHang = () => planEx('Dead hang', { type: 'time', equipment: 'bodyweight', effort: 'fail', max: true, rest: [0, 0], progression: 'none', cue: 'Hang as long as you can.', sets: planSets(1, null, null) });
+
+// Shared auxiliaries: the same on both upper days, and on both lower days.
+const UPPER_AUX = () => [
+  planEx('Chest-supported DB row', { equipment: 'dumbbell', effort: 'moderate', rest: [60, 60], repMax: 14, supersetNext: true, sets: planSets(3, 10, 40) }),
+  planEx('Seated DB shoulder press', { equipment: 'dumbbell', effort: 'moderate', rest: [60, 60], repMax: 12, sets: planSets(3, 8, 30) }),
+  planEx('DB fly', { equipment: 'dumbbell', effort: 'failLast', rest: [60, 60], repMax: 16, cue: 'Flat bench, slight bend in the elbows, stretch at the bottom.', sets: planSets(3, 12, 20) }),
+  planEx('Lat pulldown', { equipment: 'cable', effort: 'moderate', rest: [60, 60], repMax: 14, supersetNext: true, cue: 'High pulley, close/neutral grip, 3-sec lowering.', sets: planSets(3, 10, 120) }),
+  planEx('Lean-in DB lateral raise', { equipment: 'dumbbell', effort: 'failLast', rest: [60, 60], repMax: 19, sets: planSets(3, 15, 15) }),
+  planEx('Cable tricep pushdown', { equipment: 'cable', effort: 'failLast', rest: [45, 45], repMax: 16, supersetNext: true, cue: 'High pulley, rope.', sets: planSets(2, 12, 30) }),
+  planEx('Incline DB curl', { equipment: 'dumbbell', effort: 'failLast', rest: [45, 45], repMax: 14, sets: planSets(2, 10, 15) }),
+  pushupMax(),
+];
+// The upper auxiliaries with the day's core exercise just before the push-up set.
+const withCore = (aux, core) => [...aux.slice(0, -1), core, aux.at(-1)];
+const LOWER_AUX = () => [
+  planEx('Barbell hip thrust', { equipment: 'barbell', effort: 'moderate', rest: [60, 60], lower: true, supersetNext: true, sets: planSets(3, 10, 135) }),
+  planEx('Cable leg extension', { equipment: 'cable', effort: 'about2', rest: [60, 60], repMax: 12, perSide: 'leg', tempo: '3-0-3', askPain: true,
+    cue: 'Low pulley, ankle strap. Knee pain 3/10 max.', sets: planSets(3, 10, 20) }),
+  planEx('Lying cable hamstring curl', { equipment: 'cable', effort: 'failLast', rest: [45, 45], repMax: 12, perSide: 'leg', sets: planSets(2, 10, 15) }),
+];
+
+// Upper A = chest, Upper B = back, Lower A = deadlift, Lower B = squat.
 const PLAN_ROUTINES = [
   { planKey: 'upperA', name: 'Upper A', focus: 'upper', day: 1, exercises: () => [
     WARMUP.carry(), WARMUP.pullAparts(),
-    planEx('Pull-ups', { type: 'bodyweight', equipment: 'bodyweight', effort: 'pullup', rest: [60, 90], pullup: 'main', cue: 'Strict.', progression: 'none', sets: planSets(5, 1) }),
-    negatives(),
     planEx('Bench press', { equipment: 'barbell', effort: 'heavy', rest: [120, 180], main: true, autoWarmups: true, smallJumps: true, cue: 'Safeties set.', sets: planSets(3, 5, 185) }),
-    planEx('Chest-supported DB row', { equipment: 'dumbbell', effort: 'moderate', rest: [60, 60], repMax: 14, supersetNext: true, sets: planSets(3, 10, 40) }),
-    planEx('Seated DB shoulder press', { equipment: 'dumbbell', effort: 'moderate', rest: [60, 60], repMax: 12, sets: planSets(3, 8, 30) }),
-    planEx('Lat pulldown', { equipment: 'cable', effort: 'moderate', rest: [60, 60], repMax: 14, supersetNext: true, cue: 'High pulley, close/neutral grip, 3-sec lowering.', sets: planSets(3, 10, 120) }),
-    planEx('Lean-in DB lateral raise', { equipment: 'dumbbell', effort: 'failLast', rest: [60, 60], repMax: 19, sets: planSets(3, 15, 15) }),
-    planEx('Cable tricep pushdown', { equipment: 'cable', effort: 'failLast', rest: [45, 45], repMax: 16, supersetNext: true, cue: 'High pulley, rope.', sets: planSets(2, 12, 30) }),
-    planEx('Incline DB curl', { equipment: 'dumbbell', effort: 'failLast', rest: [45, 45], repMax: 14, sets: planSets(2, 10, 15) }),
-    pushupMax(),
+    planEx('Incline bench press', { equipment: 'barbell', effort: 'moderate', rest: [90, 90], repMax: 10, smallJumps: true, cue: 'Bench at 45 degrees.', sets: planSets(3, 8, 115) }),
+    ...withCore(UPPER_AUX(), CORE.legRaise()),
   ] },
   { planKey: 'lowerA', name: 'Lower A', focus: 'lower', day: 2, exercises: () => [
     WARMUP.carry(), WARMUP.spanish(),
     { name: 'Jump work', type: 'bodyweight', kind: 'jumps', jumpDay: 'tue', sets: [] },
     planEx('Deadlift', { equipment: 'barbell', effort: 'heavy', rest: [120, 180], main: true, autoWarmups: true, lower: true, sets: planSets(3, 5, 255) }),
-    planEx('Front squat', { equipment: 'barbell', effort: 'heavy', rest: [60, 90], repMax: 8, lower: true, supersetNext: true, sets: planSets(3, 6, 115) }),
-    planEx('Hanging leg raise', { type: 'bodyweight', equipment: 'bodyweight', effort: 'moderate', rest: [60, 60], progression: 'none', sets: planSets(3, 10) }),
-    planEx('DB step-up', { equipment: 'dumbbell', effort: 'moderate', rest: [60, 60], repMax: 12, perSide: 'leg', phases: [1], supersetNext: true, sets: planSets(3, 8, 25) }),
-    planEx('Bulgarian split squat', { equipment: 'dumbbell', effort: 'moderate', rest: [60, 60], repMax: 12, perSide: 'leg', phases: [2, 3], supersetNext: true, sets: planSets(3, 8, 25) }),
-    planEx('Standing calf raise', { equipment: 'dumbbell', effort: 'moderate', rest: [60, 60], progression: 'none',
-      cue: '25s on both feet; single-leg once easy. Extra set on the left until both sides match.', sets: planSets(3, 12, 25, { left: true }) }),
-    negatives(),
-    planEx('Dead hang', { type: 'time', equipment: 'bodyweight', effort: 'fail', max: true, rest: [0, 0], progression: 'none', cue: 'Hang as long as you can.', sets: planSets(1, null, null) }),
+    planEx('Goblet squat', { equipment: 'dumbbell', effort: 'moderate', rest: [60, 90], repMax: 14, lower: true, cue: 'One dumbbell held at your chest.', sets: planSets(3, 10, 40) }),
+    ...LOWER_AUX(), CORE.pallof(), deadHang(),
   ] },
   { planKey: 'upperB', name: 'Upper B', focus: 'upper', day: 4, exercises: () => [
     WARMUP.carry(), WARMUP.pullAparts(),
     planEx('Pull-ups', { type: 'bodyweight', equipment: 'bodyweight', effort: 'pullup', rest: [90, 120], pullup: 'main', main: true, cue: 'Strict.', progression: 'none', sets: planSets(5, 1) }),
+    negatives(),
     planEx('Band-assisted pull-ups', { type: 'bodyweight', equipment: 'band', effort: 'one', rest: [90, 90], pullup: 'assisted', repMax: 8, progression: 'none', cue: 'Note which band you used.', sets: planSets(2, 5) }),
-    planEx('Barbell row', { equipment: 'barbell', effort: 'moderate', rest: [90, 90], smallJumps: true, supersetNext: true, sets: planSets(3, 8, 115) }),
-    planEx('Incline bench press', { equipment: 'barbell', effort: 'moderate', rest: [90, 90], repMax: 10, smallJumps: true, cue: 'Bench at 45 degrees.', sets: planSets(3, 8, 115) }),
-    planEx('Cable face pull', { equipment: 'cable', effort: 'failLast', rest: [60, 60], repMax: 19, supersetNext: true, cue: 'High pulley, kneeling.', sets: planSets(3, 15, 30) }),
-    planEx('DB hammer curl', { equipment: 'dumbbell', effort: 'failLast', rest: [60, 60], repMax: 14, sets: planSets(3, 10, 20) }),
-    planEx('Cuffed cable lateral raise', { equipment: 'cable', effort: 'failLast', rest: [45, 45], repMax: 19, perSide: 'arm', supersetNext: true, cue: 'Low pulley, ankle strap on your wrist.', sets: planSets(3, 15, 10) }),
-    planEx('Overhead cable triceps extension', { equipment: 'cable', effort: 'failLast', rest: [45, 45], repMax: 16, cue: 'Low pulley, rope.', sets: planSets(2, 12, 25) }),
-    pushupMax(),
+    ...withCore(UPPER_AUX(), CORE.deadBug()),
   ] },
   { planKey: 'lowerB', name: 'Lower B', focus: 'lower', day: 5, exercises: () => [
     WARMUP.carry(), WARMUP.spanish(),
     { name: 'Jump work', type: 'bodyweight', kind: 'jumps', jumpDay: 'fri', sets: [] },
     planEx('Back squat', { equipment: 'barbell', effort: 'heavy', rest: [120, 180], main: true, autoWarmups: true, lower: true, sets: planSets(3, 5, 195) }),
-    planEx('Romanian deadlift', { equipment: 'barbell', effort: 'moderate', rest: [60, 90], lower: true, supersetNext: true, sets: planSets(3, 8, 135) }),
-    planEx('Band Pallof press', { type: 'bodyweight', equipment: 'band', effort: 'moderate', rest: [60, 60], perSide: 'side', progression: 'none', sets: planSets(3, 10) }),
-    planEx('Barbell hip thrust', { equipment: 'barbell', effort: 'moderate', rest: [60, 60], lower: true, supersetNext: true, sets: planSets(3, 10, 135) }),
-    planEx('Cable leg extension', { equipment: 'cable', effort: 'about2', rest: [60, 60], repMax: 12, perSide: 'leg', tempo: '3-0-3', askPain: true,
-      cue: 'Low pulley, ankle strap. Knee pain 3/10 max.', sets: planSets(3, 10, 20) }),
-    planEx('Lying cable hamstring curl', { equipment: 'cable', effort: 'failLast', rest: [45, 45], repMax: 12, perSide: 'leg', supersetNext: true, sets: planSets(2, 10, 15) }),
-    planEx('Bent-knee calf raise', { equipment: 'dumbbell', effort: 'moderate', rest: [45, 45], progression: 'none',
-      cue: 'One 50 lb dumbbell. Extra set on the left until both sides match.', sets: planSets(2, 15, 50, { left: true }) }),
+    planEx('Romanian deadlift', { equipment: 'barbell', effort: 'moderate', rest: [60, 90], lower: true, sets: planSets(3, 8, 135) }),
+    ...LOWER_AUX(), CORE.sidePlank(), deadHang(),
   ] },
 ];
+// Bumped when the four days above change, so Home can offer the update.
+const PLAN_VERSION = 3;
+const planOutdated = () => programOn() && (Store.settings.planVersion || 1) < PLAN_VERSION;
 
 const planRoutine = key => Store.routines.find(r => r.planKey === key);
 const programOn = () => Store.settings.programOn && Store.routines.some(r => r.planKey);
@@ -101,7 +113,8 @@ const programOn = () => Store.settings.programOn && Store.routines.some(r => r.p
 // Creates (or resets) the four lifting days and the settings that go with
 // them. Your other routines are left alone. Resetting keeps each day's id,
 // so its history stays linked.
-function loadTrainingPlan() {
+// routinesOnly: just replace the four days (keeps your schedule and settings).
+function loadTrainingPlan({ routinesOnly = false } = {}) {
   const schedule = { 0: 'run-optional', 3: 'run', 6: 'run-easy' };
   for (const def of PLAN_ROUTINES) {
     const existing = planRoutine(def.planKey);
@@ -116,10 +129,12 @@ function loadTrainingPlan() {
     schedule[def.day] = routine.id;
   }
   const st = Store.settings;
+  if (routinesOnly) { Store.setSetting('planVersion', PLAN_VERSION); return; }
   const changes = {
     programOn: true, schedule, finisherOn: false, weeklyGoal: 4, autoIncrease: true, askEffort: true,
     incUpper: 5, incLower: 10, deloadEvery: 6, deloadPercent: 60,
     phase: st.phase || 1, phaseStartedAt: st.phaseStartedAt || new Date().toISOString(),
+    planVersion: PLAN_VERSION,
   };
   for (const [k, v] of Object.entries(changes)) Store.setSetting(k, v);
 }
@@ -141,6 +156,34 @@ function exerciseLabels(list) {
 
 // The exercises for a given phase (phase-only exercises left out).
 const inPhase = (e, phase) => !e.phases || e.phases.includes(phase);
+
+/* ---------- Feet-planted lifting (until cleared) ---------- */
+// Until you're cleared: both feet stay on the floor. No jumps, runs, hops,
+// step-ups, split squats, calf raises or single-leg work. Run days become
+// easy walks (no time limit). Hanging moves stay. Turned off in Settings
+// (or from the reminder on Home) once you're cleared.
+
+const feetPlanted = () => !!Store.settings.feetPlanted;
+const clearanceText = () => {
+  const d = Store.settings.clearanceDate;
+  return d ? new Date(`${d}T00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+};
+const UNTIL_CLEARED = 'until you’re cleared';
+
+// Left out until you're cleared (they stay in the routine for later).
+const FEET_OUT = /step-?up|split squat|lunge|calf raise/i;
+const FEET_CUES = {
+  "farmer's carry": `Standing hold 30–40 sec with the 50s. No walking with it ${UNTIL_CLEARED}.`,
+};
+
+// The feet-planted version of a routine exercise, the exercise itself, or
+// null when it's left out until you're cleared.
+function feetPlantedVersion(e) {
+  const key = e.name.trim().toLowerCase();
+  if (FEET_OUT.test(key)) return null;
+  if (FEET_CUES[key]) return { ...e, cue: FEET_CUES[key] };
+  return e;
+}
 
 /* ---------- Dates ---------- */
 
@@ -277,6 +320,8 @@ function calmWeek() {
   return true;
 }
 
+// Every checkpoint below needs your feet off the floor (jumping, hopping,
+// running or single-leg work), so they all wait while feet-planted is on.
 const CHECKPOINTS = [
   { id: 'rope', title: 'Jump rope (late Phase 1)', phase: 1, items: [
     { id: 'rope-calf', text: '15 easy single-leg calf raises on the left' },
@@ -369,7 +414,7 @@ function nextUp(from, startOffset) {
     const r = Store.getRoutine(v);
     const when = i === 1 ? 'tomorrow' : DAY_NAMES[d.getDay()];
     if (r) return { label: r.name, when };
-    if (v === 'run' || v === 'run-easy') return { label: 'Run', when };
+    if (v === 'run' || v === 'run-easy') return { label: feetPlanted() ? 'Walk' : 'Run', when };
   }
   return null;
 }

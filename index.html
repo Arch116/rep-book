@@ -56,6 +56,18 @@
     <button data-rest="skip">Skip</button>
   </div>
 
+  <div id="stopwatch" class="stopwatch" hidden role="timer">
+    <div class="sw-name"></div>
+    <div class="sw-time" aria-live="off"></div>
+    <div class="sw-goal" aria-live="polite"></div>
+    <div class="sw-bar" aria-hidden="true"><i></i></div>
+    <button class="sw-stop" data-sw="stop">Stop</button>
+    <div class="sw-row">
+      <button data-sw="restart">Restart</button>
+      <button data-sw="cancel">Cancel</button>
+    </div>
+  </div>
+
   <!-- Chart.js draws the progress charts. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <!-- Supabase: online copy of your data and sign-in. -->

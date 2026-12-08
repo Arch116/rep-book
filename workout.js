@@ -296,16 +296,19 @@ function finisherExercise() {
 // left out on purpose, so "update the routine" doesn't remove them).
 function exercisesForToday(r, { short = false } = {}) {
   const phase = Store.settings.phase || 1;
+  const feet = feetPlanted();
   const omitted = [];
   let list = [];
   for (const e of r.exercises) {
     if (!inPhase(e, phase)) { omitted.push(e.id); continue; }
     if (e.kind === 'jumps') {
       omitted.push(e.id);
-      list.push(...jumpExercises(e.jumpDay, phase).map(j => ({ ...j, id: Store.id(), generated: true, fromId: e.id })));
+      if (!feet) list.push(...jumpExercises(e.jumpDay, phase).map(j => ({ ...j, id: Store.id(), generated: true, fromId: e.id })));
       continue;
     }
-    list.push(e);
+    const f = feet ? feetPlantedVersion(e) : e;
+    if (!f) { omitted.push(e.id); continue; } // left out until you're cleared
+    list.push(f);
   }
   if (short) {
     const labels = exerciseLabels(list);
@@ -475,7 +478,7 @@ function renderWorkout() {
           ${r.planKey ? `<button class="link-btn small" data-w-action="start" data-short="1" data-id="${r.id}">Short</button>` : ''}
         </div>
       </div>`).join('')}
-    <a class="btn secondary block" href="#/run">Log a run</a>`;
+    <a class="btn secondary block" href="#/run">${feetPlanted() ? 'Log a walk' : 'Log a run'}</a>`;
 }
 
 // What the target column shows: "5", "10–14", "8/leg", "max", "30s".
@@ -515,7 +518,9 @@ function logRow(ex, exIndex, s, setIndex, workingNumber) {
     <div class="log-row ${isTime ? 'timed' : ''} ${s.done ? 'done' : ''}">
       <button class="set-tag static ${tagClass}" data-w-action="set-menu" ${attrs}
         aria-expanded="${openSetMenu === `${exIndex}-${setIndex}`}" aria-label="Options for this set">${tag}</button>
-      <span class="target">${s.drop ? 'drop' : targetText(ex, s)}</span>
+      ${isTime && !Store.active?.past
+        ? `<button class="target sw-start" data-w-action="stopwatch" ${attrs} aria-label="Start the stopwatch for this set"><span aria-hidden="true">▶</span> ${targetText(ex, s)}</button>`
+        : `<span class="target">${s.drop ? 'drop' : targetText(ex, s)}</span>`}
       ${amount}
       ${weight}
       <button class="check ${s.done ? 'on' : ''}" data-w-action="done" ${attrs} aria-label="Mark set done" aria-pressed="${s.done}">✓</button>
@@ -753,14 +758,13 @@ viewEl.addEventListener('click', e => {
       viewEl.querySelectorAll(`[data-effort-for="${key}"], [data-pain-for="${key}"], [data-pain-warn="${key}"]`).forEach(x => x.remove());
       if (set.done) row.insertAdjacentHTML('afterend', effortRow(ex, btn.dataset.ex, btn.dataset.set, set) + painRow(ex, btn.dataset.ex, btn.dataset.set, set));
       unlockSound(); // phones only allow sound that follows a tap
-      // In an old-style superset, rest only after the last exercise of the
-      // pair. Plan pairs rest between exercises too.
-      const next = s.exercises[Number(btn.dataset.ex) + 1];
-      const rest = !ex.rest && ex.supersetNext && next && !next.skipped && !next.finisher ? 0 : restAfter(ex, set);
-      if (set.done && rest && !s.past) restEndsAt = Date.now() + rest * 1000;
+      if (set.done) startRestAfter(s, Number(btn.dataset.ex), set);
       tick();
       return;
     }
+    case 'stopwatch':
+      startStopwatch(Number(btn.dataset.ex), Number(btn.dataset.set));
+      return;
     case 'effort': {
       const set = ex.sets[btn.dataset.set];
       const rpe = Number(btn.dataset.rpe);
@@ -1008,6 +1012,16 @@ function routineUpdate(s) {
 
 /* ---------- Rest timer bar and elapsed time ---------- */
 
+// Starts the rest countdown after a set is ticked off. In an old-style
+// superset, rest only after the last exercise of the pair. Plan pairs rest
+// between exercises too.
+function startRestAfter(s, exIndex, set) {
+  const ex = s.exercises[exIndex];
+  const next = s.exercises[exIndex + 1];
+  const rest = !ex.rest && ex.supersetNext && next && !next.skipped && !next.finisher ? 0 : restAfter(ex, set);
+  if (rest && !s.past) restEndsAt = Date.now() + rest * 1000;
+}
+
 const restBar = document.getElementById('rest-bar');
 
 restBar.addEventListener('click', e => {
@@ -1032,8 +1046,8 @@ function tick() {
     el.textContent = mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`;
   }
 
-  // Rest countdown.
-  if (!restEndsAt) {
+  // Rest countdown (hidden while the stopwatch is up).
+  if (!restEndsAt || stopwatch) {
     restBar.hidden = true;
     buzzed = false;
     return;
@@ -1059,13 +1073,13 @@ function unlockSound() {
     if (audio.state === 'suspended') audio.resume();
   } catch {}
 }
-function beep() {
+function beep(count = 3, freq = 880) {
   if (!audio) return;
   const t0 = audio.currentTime;
-  [0, 0.25, 0.5].forEach(offset => { // three short beeps
+  Array.from({ length: count }, (_, i) => i * 0.25).forEach(offset => { // short beeps
     const osc = audio.createOscillator();
     const gain = audio.createGain();
-    osc.frequency.value = 880;
+    osc.frequency.value = freq;
     gain.gain.setValueAtTime(0.0001, t0 + offset);
     gain.gain.exponentialRampToValueAtTime(0.4, t0 + offset + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + offset + 0.18);
@@ -1100,3 +1114,100 @@ function updateWorkoutDot() {
   document.querySelector('.tabbar a[data-tab="workout"]').classList.toggle('live', !!Store.active);
 }
 updateWorkoutDot();
+
+/* ---------- Stopwatch for timed sets (holds, hangs, carries) ---------- */
+// Tap ▶ on a timed set: a 3-second "get set" countdown (time to grab the
+// weights), then it counts up in big numbers. It beeps at the target and
+// keeps going, so you can hold longer. Stop fills in the seconds, ticks the
+// set off and starts the rest timer. Remembered across reloads.
+
+const LEAD_IN = 3; // seconds
+const swEl = document.getElementById('stopwatch');
+let stopwatch = (() => {
+  try { return JSON.parse(localStorage.getItem('workout-stopwatch')) || null; } catch { return null; }
+})();
+function saveStopwatch() {
+  try {
+    if (stopwatch) localStorage.setItem('workout-stopwatch', JSON.stringify(stopwatch));
+    else localStorage.removeItem('workout-stopwatch');
+  } catch {}
+}
+// The exercise and set the stopwatch is timing (null if it's gone).
+function stopwatchSet() {
+  const s = Store.active;
+  if (!stopwatch || !s || s.id !== stopwatch.sessionId) return null;
+  const ex = s.exercises[stopwatch.ex];
+  const set = ex?.sets[stopwatch.set];
+  return set ? { s, ex, set } : null;
+}
+
+function startStopwatch(exIndex, setIndex) {
+  const s = Store.active;
+  const set = s?.exercises[exIndex]?.sets[setIndex];
+  if (!set) return;
+  unlockSound();
+  restEndsAt = null;
+  saveRestEnd();
+  stopwatch = { sessionId: s.id, ex: exIndex, set: setIndex, startAt: Date.now() + LEAD_IN * 1000, cue: null };
+  saveStopwatch();
+  swTick();
+}
+
+function stopStopwatch(save) {
+  const hit = stopwatchSet();
+  const secs = stopwatch ? Math.floor((Date.now() - stopwatch.startAt) / 1000) : 0;
+  stopwatch = null;
+  saveStopwatch();
+  if (hit && save && secs > 0) {
+    hit.set.seconds = secs;
+    hit.set.done = true;
+    Store.setActive(hit.s);
+    startRestAfter(hit.s, hit.s.exercises.indexOf(hit.ex), hit.set);
+    if (location.hash.startsWith('#/workout')) renderSession(hit.s);
+  }
+  swTick();
+  tick();
+}
+
+swEl.addEventListener('click', e => {
+  const b = e.target.closest('[data-sw]');
+  if (!b || !stopwatch) return;
+  const a = b.dataset.sw;
+  if (a === 'stop') stopStopwatch(true);
+  else if (a === 'cancel') stopStopwatch(false);
+  else if (a === 'restart') { stopwatch.startAt = Date.now() + LEAD_IN * 1000; stopwatch.cue = null; saveStopwatch(); swTick(); }
+});
+
+function swTick() {
+  const hit = stopwatchSet();
+  if (stopwatch && !hit) { stopwatch = null; saveStopwatch(); }
+  document.body.classList.toggle('sw-on', !!hit);
+  if (!hit) { swEl.hidden = true; return; }
+  swEl.hidden = false;
+  const target = hit.set.target?.seconds || null;
+  const ms = Date.now() - stopwatch.startAt;
+  const leadIn = ms < 0;
+  const secs = leadIn ? Math.ceil(-ms / 1000) : Math.floor(ms / 1000);
+  const side = hit.set.side ? ` (${hit.set.side === 'L' ? 'left' : hit.set.side})` : '';
+  swEl.querySelector('.sw-name').textContent = `${hit.ex.name}${side}`;
+  swEl.querySelector('.sw-time').textContent = leadIn ? secs : mmss(secs);
+  swEl.querySelector('.sw-goal').textContent = leadIn ? 'Get set…'
+    : !target ? 'As long as you can'
+    : secs >= target ? `Goal ${mmss(target)} reached: keep going or stop` : `Goal ${mmss(target)}`;
+  swEl.classList.toggle('lead', leadIn);
+  swEl.classList.toggle('over', !leadIn && !!target && secs >= target);
+  swEl.querySelector('.sw-bar i').style.width = `${leadIn || !target ? 0 : Math.min(100, (ms / 1000 / target) * 100)}%`;
+  swEl.querySelector('[data-sw="stop"]').textContent = leadIn ? 'Starting…' : 'Stop';
+  // Sounds: a short pip for each lead-in second, a higher one at "go",
+  // and three beeps at the target.
+  const cue = leadIn ? `lead-${secs}` : secs === 0 ? 'go' : target && secs >= target ? 'goal' : stopwatch.cue;
+  if (cue !== stopwatch.cue) {
+    if (cue === 'go') beep(1, 1320);
+    else if (cue === 'goal') { beep(3, 880); navigator.vibrate?.([200, 100, 200]); }
+    else if (cue?.startsWith('lead')) beep(1, 660);
+    stopwatch.cue = cue;
+    saveStopwatch();
+  }
+}
+setInterval(swTick, 200);
+swTick();

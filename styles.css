@@ -673,3 +673,41 @@ div.cp-item { cursor: default; }
 .page-seg a { flex: 1; }
 .run-form .toggle-row { margin-bottom: 10px; }
 .link-btn.block-link { display: block; margin-top: 6px; }
+
+/* Stopwatch for timed sets: big, above the tab bar, one big Stop button. */
+.log-row .sw-start {
+  height: 44px; padding: 0 2px; border: 1px solid var(--accent-line); border-radius: 10px;
+  background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+}
+.log-row.done .sw-start { border-color: var(--border); background: var(--surface-2); color: var(--muted); }
+.stopwatch {
+  position: fixed;
+  left: 12px; right: 12px;
+  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 10px);
+  max-width: 616px;
+  margin: 0 auto;
+  padding: 14px 16px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+  text-align: center;
+  z-index: 30;
+}
+.stopwatch[hidden] { display: none; }
+.stopwatch .sw-name { font-weight: 600; color: var(--muted); }
+.stopwatch .sw-time { font-size: 4.5rem; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.stopwatch.lead .sw-time { color: var(--muted); }
+.stopwatch.over .sw-time { color: var(--accent); }
+.stopwatch .sw-goal { color: var(--muted); font-size: 0.9rem; min-height: 1.3em; }
+.stopwatch .sw-bar { height: 6px; margin: 10px 0 12px; border-radius: 3px; background: var(--surface); overflow: hidden; }
+.stopwatch .sw-bar i { display: block; height: 100%; background: var(--accent); transition: width 0.2s linear; }
+.stopwatch .sw-stop {
+  width: 100%; min-height: 72px; border: 0; border-radius: 12px;
+  background: var(--accent); color: var(--accent-text); font: inherit; font-size: 1.5rem; font-weight: 800; cursor: pointer;
+}
+.stopwatch.lead .sw-stop { background: var(--surface); color: var(--muted); }
+.stopwatch .sw-row { display: flex; justify-content: space-between; margin-top: 6px; }
+.stopwatch .sw-row button { min-height: 40px; padding: 0 12px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+/* Room so the stopwatch never covers the set you're timing. */
+body.sw-on .view { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 300px); }

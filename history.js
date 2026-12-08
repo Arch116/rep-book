@@ -92,7 +92,7 @@ function renderHistory(sessionId, extra) {
             <span class="routine-name">${esc(s.routineName)}</span>
             <span class="muted small">${longDate(s.startedAt)}</span>
           </div>
-          <div class="muted">${s.kind === 'run' ? 'Run' : `${setCount} working set${setCount === 1 ? '' : 's'}`}${s.finishedAt ? ` · ${durationText(s)}` : ''}</div>
+          <div class="muted">${s.kind === 'run' ? (s.run?.type === 'walk' ? 'Walk' : 'Run') : `${setCount} working set${setCount === 1 ? '' : 's'}`}${s.finishedAt ? ` · ${durationText(s)}` : ''}</div>
           <div class="muted small">${highlights}</div>
         </div>
         <span class="chevron" aria-hidden="true">›</span>

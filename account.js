@@ -157,6 +157,7 @@ function trainingPlanSettingsHTML() {
           </div>
         </div>
         <p class="muted small setting-note">Move up when you meet the checkpoints on Home. Runs, jump work and a few exercises change by phase.</p>
+        ${onOff('feetPlanted', !!st.feetPlanted, 'Feet-planted lifting only', `Until you're cleared: no jump work, runs, hops, step-ups, split squats, calf raises or single-leg work. Run days become walks (no time limit) and checkpoints wait.${st.clearanceDate ? ` Home asks if you're cleared from ${esc(clearanceText())}.` : ''}`)}
         <button class="btn secondary block" data-plan-load>Reset the four lifting days to the plan</button>` : `
         <p class="no-top muted small">Upper A, Lower A, Upper B and Lower B, with runs on Wed and Sat, phases and your equipment.</p>
         <button class="btn block" data-plan-load>Load the training plan</button>`}

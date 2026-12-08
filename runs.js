@@ -34,6 +34,18 @@ function plannedRun(slot, day = new Date()) {
   const phase = Store.settings.phase || 1;
   const deload = inDeloadWeek();
 
+  // Not cleared to run yet: a walk instead, as long as you like. Walks don't
+  // count toward weekly running time or move the run/walk ladder.
+  if (feetPlanted()) {
+    const optional = slot === 'run-optional';
+    return {
+      slot, type: 'walk', optional, minutes: null,
+      title: optional ? 'Optional walk' : 'Walk',
+      detail: 'Walk as long as you like',
+      note: `No running ${UNTIL_CLEARED}.`,
+    };
+  }
+
   if (phase === 1) {
     if (slot === 'run-optional') return null;
     const last = lastRunOf(r => r.type === 'runwalk');
@@ -137,7 +149,7 @@ let runDraft = null; // the plan being logged
 function runSummary(s) {
   const r = s.run || {};
   if (r.type === 'tt' && r.seconds) return `5K in ${mmss(r.seconds)}`;
-  const bits = [`${r.minutes ?? '–'} min`];
+  const bits = [`${r.minutes ?? '–'} min${r.type === 'walk' ? ' walk' : ''}`];
   if (r.type === 'runwalk') bits.push(`${r.jogMinutes} min jogging`);
   if (r.strides) bits.push(`${r.strides} strides`);
   if (r.type === 'intervals') bits.push(r.allOnPace ? 'every rep on pace' : 'not every rep on pace');
@@ -149,10 +161,11 @@ function renderRunLog() {
   if (!runDraft) {
     const t = todayPlan();
     runDraft = t.kind === 'run' && t.plan.type !== 'skip' ? t.plan
+      : feetPlanted() ? { slot: 'extra', type: 'walk', title: 'Walk', detail: 'Walk as long as you like', minutes: null }
       : { slot: 'extra', type: 'easy', title: 'Easy run', detail: 'Any easy run', minutes: 20, continuous: 20 };
   }
   const p = runDraft;
-  const types = { runwalk: 'Run/walk', easy: 'Easy run', intervals: 'Intervals', tt: '5K time trial' };
+  const types = { walk: 'Walk', runwalk: 'Run/walk', easy: 'Easy run', intervals: 'Intervals', tt: '5K time trial' };
   viewEl.innerHTML = `
     <a class="back-link" href="#/home">‹ Home</a>
     ${screenTitle(`Log: ${p.title}`)}
@@ -165,7 +178,7 @@ function renderRunLog() {
       <label class="field"><span>Kind of run</span>
         <select data-run="type">${Object.entries(types).map(([k, v]) => `<option value="${k}" ${k === p.type ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="field"><span>Date</span><input type="date" data-run="date" value="${dateInput(new Date().toISOString())}" max="${dateInput(new Date().toISOString())}"></label>
-      <label class="field"><span>Total time (minutes, walking included)</span><input type="number" inputmode="decimal" data-run="minutes" value="${p.minutes ?? ''}"></label>
+      <label class="field"><span>${p.type === 'walk' ? 'Minutes walked' : 'Total time (minutes, walking included)'}</span><input type="number" inputmode="decimal" data-run="minutes" value="${p.minutes ?? ''}"></label>
       ${p.type === 'runwalk' ? `
         <button class="toggle-row" data-run-toggle="asPlanned" aria-pressed="true"><span class="toggle on" aria-hidden="true"></span>Finished every round as planned</button>
         <label class="field"><span>Minutes of jogging</span><input type="number" inputmode="decimal" data-run="jogMinutes" value="${p.jogMinutes ?? ''}"></label>` : ''}
@@ -178,7 +191,7 @@ function renderRunLog() {
       <label class="field"><span>Distance in miles (optional)</span><input type="number" inputmode="decimal" data-run="miles"></label>
       <label class="field"><span>Notes</span><textarea data-run="notes" rows="2" placeholder="How did it feel? Any pain?"></textarea></label>
       <div class="editor-actions">
-        <button class="btn block" data-run-action="save">Save run</button>
+        <button class="btn block" data-run-action="save">Save ${p.type === 'walk' ? 'walk' : 'run'}</button>
         <a class="btn secondary block" href="#/home">Cancel</a>
       </div>
     </div>`;
@@ -213,6 +226,7 @@ viewEl.addEventListener('click', e => {
     run.jogMinutes = num('jogMinutes');
     run.continuous = run.asPlanned ? p.continuous ?? null : null;
   }
+  if (type === 'walk') run.jogMinutes = 0; // walks don't count as running time
   if (type === 'easy') { run.strides = num('strides') || 0; run.continuous = run.minutes; }
   if (type === 'intervals') run.allOnPace = flag('allOnPace');
   if (type === 'tt') {
@@ -221,12 +235,12 @@ viewEl.addEventListener('click', e => {
     run.seconds = Number(m[1]) * 60 + Number(m[2]);
     run.continuous = Math.round(run.seconds / 60);
   }
-  if (!run.minutes && type !== 'tt') return alert('Enter how many minutes you ran.');
+  if (!run.minutes && type !== 'tt') return alert(`Enter how many minutes you ${type === 'walk' ? 'walked' : 'ran'}.`);
   if (type === 'tt' && !run.minutes) run.minutes = Math.round(run.seconds / 60);
   const date = val('date');
   const startedAt = date === dateInput(new Date().toISOString()) ? new Date(Date.now() - run.minutes * 60000).toISOString() : fromInputs(date, '07:00');
   Store.addSession({
-    id: Store.id(), kind: 'run', routineId: null, routineName: p.title || 'Run',
+    id: Store.id(), kind: 'run', routineId: null, routineName: type === 'walk' ? 'Walk' : p.type === 'walk' ? 'Run' : p.title || 'Run',
     startedAt, finishedAt: new Date(new Date(startedAt).getTime() + run.minutes * 60000).toISOString(),
     notes: val('notes'), exercises: [], run,
   });

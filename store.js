@@ -55,6 +55,9 @@ const Store = (() => {
     phase: 1,                 // 1 Return, 2 Build, 3 Performance
     phaseStartedAt: null,
     checkpoints: {},          // { 'p2-calf': true } boxes you've ticked
+    feetPlanted: true,        // feet-planted lifting only until cleared (no jumps, runs, hops, single-leg)
+    clearanceDate: '2027-02-06', // appointment: Home asks "cleared?" from this day on
+    clearanceSnoozedUntil: null, // "Not yet" pushes that question back a week
     goals: { bodyweightFrom: 239, bodyweightTo: 205, bodyweightBy: '2027-06-01', pullups: 15,
       bench: 315, squat: 350, deadlift: 405, pushups: 100, fiveK: 25 * 60 },
     dunkedAt: null,
