@@ -81,9 +81,13 @@ function renderGoals() {
       best.date ? `Best estimate ${shortDate(best.date)}. Heavy triple test every 6 weeks.` : 'No sets logged yet.'));
   }
 
-  // Push-ups.
-  const push = bestReps(/^push-?ups?$/i);
-  cards.push(goalCard('Push-ups in one set', push, g.pushups, push / g.pushups, 'Your max set on upper days.'));
+  // Push-ups: only the fresh Wednesday test counts (not the set after upper days).
+  const tests = Store.sessions.filter(s => s.kind === 'run' && s.run?.pushups);
+  const bestTest = tests.reduce((b, s) => (!b || s.run.pushups > b.run.pushups ? s : b), null);
+  const push = bestTest ? bestTest.run.pushups : 0;
+  cards.push(goalCard('Push-ups in one set', push || '–', g.pushups, push / g.pushups,
+    bestTest ? `Best fresh test ${shortDate(bestTest.startedAt)}. Tested Wednesday mornings with your walk.`
+      : 'Tested Wednesday mornings with your walk: one fresh set, as many as you can.'));
 
   // 5K.
   const tts = Store.sessions.filter(s => s.kind === 'run' && s.run?.type === 'tt' && s.run.seconds);

@@ -6,6 +6,12 @@
 // Phase 3: Wed intervals at goal pace, Sat 35–45 easy (or a 5K time trial
 //   every 4–6 weeks), Sun optional 20–30.
 // From Phase 2 on, weekly running time grows about 10% a week at most.
+//
+// Wednesday (the 'run' slot) also has the push-up test: one fresh set, as
+// many as you can. That set, not the one at the end of upper days, is what
+// the push-up goal counts. Logged with the run or walk as run.pushups.
+const PUSHUP_TEST = 'Push-up test: one fresh set, as many as you can.';
+const pushupTestDay = slot => slot === 'run';
 
 const RUN_WALK = [
   [6, 60, 120], [7, 60, 120], [8, 60, 120], [8, 90, 90], [7, 120, 60], [5, 180, 60], [4, 300, 60], [2, 600, 60], [1, 1200, 0],
@@ -154,6 +160,7 @@ function runSummary(s) {
   if (r.strides) bits.push(`${r.strides} strides`);
   if (r.type === 'intervals') bits.push(r.allOnPace ? 'every rep on pace' : 'not every rep on pace');
   if (r.miles) bits.push(`${r.miles} mi`);
+  if (r.pushups) bits.push(`${r.pushups} push-ups`);
   return bits.join(' · ');
 }
 
@@ -189,6 +196,7 @@ function renderRunLog() {
       ${p.type === 'tt' ? `
         <label class="field"><span>5K time (mm:ss)</span><input data-run="time" inputmode="numeric" placeholder="27:30"></label>` : ''}
       <label class="field"><span>Distance in miles (optional)</span><input type="number" inputmode="decimal" data-run="miles"></label>
+      <label class="field"><span>${pushupTestDay(p.slot) ? `${PUSHUP_TEST} Reps:` : 'Push-up test, if you did one (fresh set, as many as you can)'}</span><input type="number" inputmode="numeric" data-run="pushups" placeholder="optional"></label>
       <label class="field"><span>Notes</span><textarea data-run="notes" rows="2" placeholder="How did it feel? Any pain?"></textarea></label>
       <div class="editor-actions">
         <button class="btn block" data-run-action="save">Save ${p.type === 'walk' ? 'walk' : 'run'}</button>
@@ -221,6 +229,7 @@ viewEl.addEventListener('click', e => {
   const p = runDraft;
   const type = val('type');
   const run = { slot: p.slot, type, step: p.step ?? null, minutes: num('minutes'), miles: num('miles') };
+  if (num('pushups')) run.pushups = num('pushups');
   if (type === 'runwalk') {
     run.asPlanned = flag('asPlanned');
     run.jogMinutes = num('jogMinutes');

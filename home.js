@@ -91,6 +91,7 @@ function planHeroHTML() {
         <div class="stat-label">Today · ${phase}${p.optional ? ' · optional' : ''}</div>
         <div class="home-hero-name">${esc(p.title)}</div>
         <div>${esc(p.detail)}</div>
+        ${pushupTestDay(p.slot) ? `<div class="bump-line small">Plus the ${PUSHUP_TEST.charAt(0).toLowerCase()}${PUSHUP_TEST.slice(1)}</div>` : ''}
         ${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ''}
         ${skipped}
         <a class="btn block" href="#/run">Log this ${p.type === 'walk' ? 'walk' : 'run'}</a>
