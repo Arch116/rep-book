@@ -200,12 +200,13 @@ function displaySettingsHTML() {
   return `
     <h2 class="section-label">Display</h2>
     <div class="card">
+      ${choices('colors', Object.entries(COLOR_THEMES).map(([v, [name]]) => [v, name]), colorTheme(), 'Colors (this device only)')}
       ${choices('textSize', Object.entries(TEXT_SIZES).map(([v, t]) => [Number(v), t]), textSize(), 'Text size (this device only)')}
     </div>`;
 }
 
 function aboutHTML() {
-  return `<p class="muted small about">Rep Book · weights in pounds<br>Settings sync between your devices, except text size.</p>`;
+  return `<p class="muted small about">Rep Book · weights in pounds<br>Settings sync between your devices, except colors and text size.</p>`;
 }
 
 viewEl.addEventListener('click', e => {
@@ -243,6 +244,7 @@ viewEl.addEventListener('click', e => {
     const key = btn.dataset.setting;
     const value = JSON.parse(btn.dataset.value);
     if (key === 'textSize') applyTextSize(value);
+    else if (key === 'colors') applyColorTheme(value);
     else Store.setSetting(key, value);
     if (key === 'restSeconds' && !value) { restEndsAt = null; saveRestEnd(); }
   }

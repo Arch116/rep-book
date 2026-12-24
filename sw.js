@@ -5,13 +5,14 @@
 //   version), and fall back to the saved copy if that fails or takes too long.
 // - Chart.js and the Supabase library: their addresses include a version
 //   number and never change, so the saved copy is used straight away.
+// - The typeface (Google Fonts): the saved copy first, updated when missing.
 // - Your data going to and from Supabase is never touched here.
 
-const CACHE = 'workout-app-v2';
+const CACHE = 'workout-app-v3';
 
 const APP_FILES = [
   './', 'index.html', 'styles.css', 'config.js', 'store.js', 'sync.js', 'app.js',
-  'workout.js', 'history.js', 'progress.js', 'plan.js', 'home.js', 'account.js', 'backup.js',
+  'session.js', 'workout.js', 'history.js', 'progress.js', 'plan.js', 'home.js', 'account.js', 'backup.js',
   'equipment.js', 'program.js', 'runs.js', 'goals.js',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
@@ -19,6 +20,7 @@ const LIBRARIES = [
   'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js',
 ];
+const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([...APP_FILES, ...LIBRARIES])));
@@ -38,7 +40,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  if (LIBRARIES.includes(url.href)) {
+  if (LIBRARIES.includes(url.href) || FONT_HOSTS.includes(url.hostname)) {
     event.respondWith(caches.match(req).then(hit => hit || fetchAndSave(req)));
   } else if (url.origin === self.location.origin) {
     event.respondWith(networkFirst(req));
@@ -52,7 +54,7 @@ async function fetchAndSave(req) {
   if (res.ok) {
     const copy = res.clone();
     const url = new URL(req.url);
-    url.search = ''; // index.html?v=2 and index.html are the same file
+    if (url.origin === self.location.origin) url.search = ''; // index.html?v=2 and index.html are the same file
     caches.open(CACHE).then(cache => cache.put(url.href, copy));
   }
   return res;

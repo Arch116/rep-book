@@ -4,6 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#00142e">
+  <script>
+    // Your color choice (Settings > Display), set before anything draws.
+    try {
+      if (localStorage.getItem('rep-colors') === 'black') {
+        document.documentElement.dataset.theme = 'black';
+        document.querySelector('meta[name="theme-color"]').content = '#0b0b0c';
+      }
+    } catch {}
+  </script>
   <title>Rep Book</title>
   <!-- Lets you add the app to your home screen. -->
   <link rel="manifest" href="manifest.webmanifest">
@@ -13,14 +22,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Rep Book">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- Barlow, the app's typeface. sw.js saves it on your device for offline use. -->
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&amp;family=Barlow:wght@400;500;600&amp;display=swap" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <header class="topbar">
-    <h1 class="brand">
-      <svg class="brand-mark" viewBox="96 136 320 240" aria-hidden="true"><path d="M128 216v80M176 168v176M336 168v176M384 216v80M176 256h160"/></svg>
-      Rep Book
-    </h1>
+    <h1 id="page-title">Rep Book</h1>
     <a id="sync-badge" class="sync-badge" href="#/settings" hidden><i aria-hidden="true"></i><span></span></a>
   </header>
 
@@ -31,20 +40,16 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7M5 9.5V20h14V9.5M10 20v-6h4v6"/></svg>
       <span>Home</span>
     </a>
-    <a href="#/routines" data-tab="routines">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-      <span>Routines</span>
-    </a>
     <a href="#/workout" data-tab="workout">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M6.5 7v10M17.5 7v10M21 10v4M6.5 12h11"/></svg>
       <span>Workout</span>
     </a>
     <a href="#/history" data-tab="history">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-4 3 3 5-6"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>
       <span>History</span>
     </a>
     <a href="#/settings" data-tab="settings">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg>
       <span>Settings</span>
     </a>
   </nav>
@@ -77,6 +82,7 @@
   <script src="equipment.js"></script>
   <script src="sync.js"></script>
   <script src="app.js"></script>
+  <script src="session.js"></script>
   <script src="workout.js"></script>
   <script src="history.js"></script>
   <script src="progress.js"></script>

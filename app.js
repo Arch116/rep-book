@@ -7,8 +7,15 @@ const viewEl = document.getElementById('view');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// The top bar always shows the app name. Screens one level down from a tab
-// (editing a routine, one workout, Account) put their own title at the top.
+// The top bar shows the tab's name (the date on Home). Screens one level down
+// (editing a routine, one workout, the workout in progress) hide it and put
+// their own title at the top.
+function setTopbar(title, small = false) {
+  document.body.classList.toggle('no-top', title === null);
+  const el = document.getElementById('page-title');
+  el.textContent = title ?? '';
+  el.classList.toggle('date', small);
+}
 const screenTitle = text => `<h2 class="screen-title">${esc(text)}</h2>`;
 
 // Text size (Settings > Display). Saved on this device only.
@@ -21,6 +28,16 @@ function applyTextSize(v) {
   document.documentElement.style.setProperty('--text-scale', v);
 }
 document.documentElement.style.setProperty('--text-scale', textSize());
+
+// Colors (Settings > Display). Saved on this device only, like text size.
+// index.html applies the saved choice as the page opens.
+const COLOR_THEMES = { navy: ['Navy and gold', '#00142e'], black: ['Black and gold', '#0b0b0c'] };
+const colorTheme = () => (document.documentElement.dataset.theme === 'black' ? 'black' : 'navy');
+function applyColorTheme(v) {
+  try { localStorage.setItem('rep-colors', v); } catch {}
+  document.documentElement.dataset.theme = v;
+  document.querySelector('meta[name="theme-color"]').content = COLOR_THEMES[v][1];
+}
 
 const TYPES = { weight: 'Weight', bodyweight: 'Bodyweight', time: 'Timed' };
 
@@ -38,28 +55,37 @@ function routineSummary(r) {
 
 /* ---------- Routines list ---------- */
 
-function renderRoutineList() {
+// Shown on the Workout tab. #/routines is the same list while a workout is
+// in progress (editing only).
+function routineListHTML({ start = true } = {}) {
   const routines = Store.routines;
   if (!routines.length) {
-    viewEl.innerHTML = `
+    return `
       <div class="empty">
         <p>No routines yet.<br>Create one like Push, Pull, Deadlift or Squat.</p>
         <a class="btn" href="#/routines/new">New routine</a>
       </div>`;
-    return;
   }
-  viewEl.innerHTML = `
+  return `
     ${routines.map(r => `
-      <a class="card routine-card" href="#/routines/${r.id}">
-        <div>
-          <div class="routine-name">${esc(r.name)}</div>
-          <div class="muted">${routineSummary(r)}</div>
-          <div class="muted small">${r.exercises.map(ex => esc(ex.name)).join(' · ')}</div>
+      <div class="card routine-pick">
+        <h2 class="routine-name">${esc(r.name)}</h2>
+        <div class="muted small">${routineSummary(r)}</div>
+        <div class="muted small clip">${r.exercises.map(ex => esc(ex.name)).join(' · ')}</div>
+        <div class="pick-row">
+          ${start ? `<button class="btn" data-w-action="start" data-id="${r.id}" aria-label="Start ${esc(r.name)}">Start</button>` : ''}
+          ${start && r.planKey ? `<button class="btn secondary" data-w-action="start" data-short="1" data-id="${r.id}" aria-label="Start the short version of ${esc(r.name)}">Short</button>` : ''}
+          <a class="btn secondary" href="#/routines/${r.id}" aria-label="Edit ${esc(r.name)}">Edit</a>
         </div>
-        <span class="chevron" aria-hidden="true">›</span>
-      </a>`).join('')}
-    <a class="btn secondary block" href="#/routines/new">+ New routine</a>`;
+      </div>`).join('')}
+    <a class="ghost-btn" href="#/routines/new">New routine</a>`;
 }
+
+function renderRoutineList() {
+  viewEl.innerHTML = `<a class="back-link" href="#/workout">‹ Workout</a>${screenTitle('Routines')}${routineListHTML({ start: !Store.active })}`;
+}
+// Where the routine editor goes back to.
+const routinesHome = () => (Store.active ? '#/routines' : '#/workout');
 
 /* ---------- Routine editor ---------- */
 // While editing we work on a copy ("draft"). Nothing is saved until you tap Save.
@@ -74,7 +100,7 @@ function openEditor(routineId) {
     history.replaceState(null, '', `#/routines/${draft.id}`);
   } else if (!draft || draft.id !== routineId) {
     const existing = Store.getRoutine(routineId);
-    if (!existing) { location.hash = '#/routines'; return; }
+    if (!existing) { location.hash = routinesHome(); return; }
     draft = structuredClone(existing);
     draftIsNew = false;
   }
@@ -199,7 +225,7 @@ function renderEditor() {
     <button class="btn secondary block" data-action="add-ex">+ Add exercise</button>
     <div class="editor-actions">
       <button class="btn block" data-action="save">Save routine</button>
-      <a class="btn secondary block" href="#/routines">Cancel</a>
+      <a class="btn secondary block" href="${routinesHome()}">Cancel</a>
       ${draftIsNew ? '' : '<button class="btn secondary block" data-action="duplicate">Duplicate routine</button>'}
       ${draftIsNew ? '' : '<button class="btn danger block" data-action="delete-routine">Delete routine</button>'}
     </div>`;
@@ -305,7 +331,7 @@ viewEl.addEventListener('click', e => {
       if (!confirm(`Delete the "${draft.name}" routine? This can't be undone.`)) return;
       Store.deleteRoutine(draft.id);
       draft = null;
-      location.hash = '#/routines';
+      location.hash = routinesHome();
       return;
     default:
       return;
@@ -330,7 +356,7 @@ function saveDraft() {
   }
   Store.saveRoutine(draft);
   draft = null;
-  location.hash = '#/routines';
+  location.hash = routinesHome();
 }
 
 /* ---------- Router ---------- */
@@ -343,6 +369,12 @@ function route({ keepScroll = false } = {}) {
 
   if (!(name === 'routines' && param)) draft = null; // leaving the editor discards the draft
 
+  // Screens with their own title hide the top bar (the workout screen sets its own).
+  const ownTitle = name === 'routines' || name === 'run' || (name === 'history' && param && !['progress', 'records', 'goals'].includes(param));
+  if (ownTitle) setTopbar(null);
+  else if (name === 'home') setTopbar(new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }), true);
+  else setTopbar(name.charAt(0).toUpperCase() + name.slice(1));
+
   if (name === 'home') renderHome();
   else if (name === 'routines' && param) openEditor(param);
   else if (name === 'routines') renderRoutineList();
@@ -352,7 +384,7 @@ function route({ keepScroll = false } = {}) {
   else renderHistory(param, extra);
 
   document.querySelectorAll('.tabbar a').forEach(a =>
-    a.classList.toggle('active', a.dataset.tab === (name === 'run' ? 'home' : name)));
+    a.classList.toggle('active', a.dataset.tab === ({ run: 'home', routines: 'workout' }[name] || name)));
   if (!keepScroll) window.scrollTo(0, 0);
 }
 
