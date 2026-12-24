@@ -66,7 +66,7 @@ function isBarbell(ex) {
 }
 
 // Fields from the training plan that a workout keeps for each exercise.
-const PLAN_FIELDS = ['equipment', 'lower', 'repMax', 'perSide', 'effort', 'rest', 'tempo', 'cue', 'max', 'askPain',
+const PLAN_FIELDS = ['equipment', 'lower', 'repMin', 'repMax', 'repStep', 'inc', 'perSide', 'effort', 'rest', 'tempo', 'cue', 'max', 'askPain',
   'block', 'main', 'progression', 'pullup', 'smallJumps', 'jump', 'generated', 'fromId'];
 const planFields = ex => Object.fromEntries(PLAN_FIELDS.filter(k => ex[k] !== undefined).map(k => [k, ex[k]]));
 
@@ -100,7 +100,15 @@ function effortAimFor(ex, isLast, set) {
 const workingSets = sets => sets.filter(s => !s.warmup && !s.drop && !s.test);
 const missedReps = sets => sets.some(s => s.target?.reps && (s.reps ?? 0) < s.target.reps);
 
+// The position of the last working set (warm-ups, drops and tests don't count).
+const lastWorkingIndex = sets => sets.map((x, i) => (x.warmup || x.drop || x.test ? -1 : i)).filter(i => i >= 0).pop();
+const isToFailure = aim => !!aim && aim[0] === 0 && aim[1] === 0;
+
 // How an exercise gets heavier:
+// - A rep ladder (repStep is set, e.g. 4 → 5 → 6 or 8 → 10 → 12): climb one
+//   step each time you hit the goal on every set. Weight only goes up after
+//   the top step, then you start again from the bottom one.
+// Without a ladder:
 // - 'barbell': add +5 (upper) or +10 (lower) when you hit every rep, as your
 //   plates allow; if the smallest jump is too big, add reps first.
 // - 'double': build to the top of the rep range on every set, then the next
@@ -133,6 +141,8 @@ function progression(ex, history) {
   const step = dir => (loadable ? nextLoad(ex, W, dir) : Math.max(0, W + dir * inc));
   const unit = equipmentOf(ex) === 'dumbbell' ? 's' : ' lbs';
   const result = (weight, reps, note) => ({ weight, from: W, reps, note });
+
+  if (ex.repStep && top > bottom) return ladderProgression(ex, history, { work, W, bottom, top, inc, loadable, step, unit, result, lastGoal });
 
   // Missed reps two sessions in a row at the same weight: back off ~10%.
   const before = history[1] ? workingSets(history[1].sets) : [];
@@ -197,6 +207,67 @@ function progression(ex, history) {
   return result(smallest, bottom, `↑ +${+(smallest - W).toFixed(2)} lbs and back to ${bottom} reps.`);
 }
 
+// The steps of a rep ladder, e.g. [8, 10, 12].
+function repRungs(bottom, ex) {
+  const rungs = [];
+  for (let r = bottom; r < ex.repMax; r += ex.repStep) rungs.push(r);
+  return [...rungs, ex.repMax];
+}
+
+// Working sets that fell short of `bottom` reps. On auxiliaries, a set you
+// finished with drop sets counts: 5 reps + a drop of 3 = 8.
+function shortSets(ex, sets, bottom) {
+  return sets.filter((s, i) => {
+    if (s.warmup || s.drop || s.test) return false;
+    let reps = s.reps ?? 0;
+    if (!ex.main) for (let j = i + 1; sets[j]?.drop; j++) reps += sets[j].reps ?? 0;
+    return reps < bottom;
+  });
+}
+
+function ladderProgression(ex, history, { work, W, bottom, top, inc, loadable, step, unit, result, lastGoal }) {
+  const lowest = Math.min(...work.map(s => s.reps ?? 0));
+  if (lowest >= top) {
+    // +2.5 on bench and incline once a +5 jump has stalled (needs 1.25s).
+    let jump = ex.inc || inc;
+    const stalled = history.some(h => missedReps(workingSets(h.sets)));
+    if (ex.smallJumps && stalled && Number(Store.settings.plateCounts?.[1.25]) > 0) jump = 2.5;
+    const up = equipmentOf(ex) === 'dumbbell' ? step(1) : loadable ? loadAtLeast(ex, W + jump) : W + jump;
+    if (!up) return result(W, top, `You're at your heaviest (${W}${unit}): keep adding reps.`);
+    const bridge = !ex.main && up > W * 1.1 ? ` Can't get ${bottom}? Finish the set with a drop to ${W}${unit}.` : '';
+    return result(up, bottom, `↑ ${up}${unit}: you hit ${work.length} × ${top} last time. Back to ${bottom} reps.${bridge}`);
+  }
+
+  // Short of the bottom step two sessions in a row: back off about 10%.
+  const before = history[1];
+  if (before && shortSets(ex, history[0].sets, bottom).length && shortSets(ex, before.sets, bottom).length
+    && Math.max(0, ...workingSets(before.sets).map(s => s.weight || 0)) === W) {
+    let lighter = loadable ? loadAtMost(ex, W * 0.9) : Math.round((W * 0.9) / Store.settings.weightStep) * Store.settings.weightStep;
+    if (lighter >= W) lighter = step(-1) ?? W;
+    return result(lighter, bottom, `↓ ${lighter}${unit}: under ${bottom} reps two sessions in a row. Drop about 10% and build back up.`);
+  }
+
+  if (lowest < bottom) return result(W, bottom, `Same weight: get ${bottom} on every set first.`);
+  const rungs = repRungs(bottom, ex);
+  if (rungs.includes(lastGoal) && lowest < lastGoal) return result(W, lastGoal, `Same weight: get ${lastGoal} on every set first.`);
+  const goal = rungs.find(r => r > lowest);
+  return result(W, goal, `Same weight, ${goal} reps today.${goal === top ? ' Hit them all and the weight goes up.' : ''}`);
+}
+
+// The weight to drop to on an auxiliary that just got heavier: the one you
+// came from. Stays the same until you get the bottom reps without drops.
+function dropWeightFor(ex, prog, history) {
+  if (ex.main || !ex.repStep || !history[0]) return undefined;
+  if (prog.weight != null && prog.weight > prog.from) return prog.from;
+  const top = h => Math.max(0, ...workingSets(h.sets).map(s => s.weight || 0));
+  const W = top(history[0]);
+  const lastDrop = history[0].sets.find(s => s.drop && s.weight && s.weight < W);
+  if (lastDrop) return lastDrop.weight;
+  const bottom = ex.sets.find(s => !s.warmup)?.reps || 0;
+  if (!workingSets(history[0].sets).some(s => (s.reps ?? 0) < bottom)) return undefined;
+  return history.slice(1).map(top).find(w => w && w < W);
+}
+
 // The type an exercise had the last time you did it or planned it.
 function knownType(name) {
   const key = name.trim().toLowerCase();
@@ -225,7 +296,7 @@ function sessionExerciseFrom(name, plannedSets, fallbackType, keep = {}) {
     : last ? last.sets.filter(x => !x.drop && !x.test).map(x => ({ warmup: x.warmup, reps: x.reps, weight: x.weight, seconds: x.seconds }))
     : [1, 2, 3].map(() => ({ warmup: false, reps: 8, weight: null, seconds: 60 }));
   const prev = last ? matchLastSets(last.sets, targets) : [];
-  const kept = Object.fromEntries(['rest', 'effort', 'repMax', 'perSide', 'block', 'supersetNext'].filter(k => keep[k] !== undefined).map(k => [k, keep[k]]));
+  const kept = Object.fromEntries(['rest', 'effort', 'repMin', 'repMax', 'repStep', 'perSide', 'block', 'supersetNext'].filter(k => keep[k] !== undefined).map(k => [k, keep[k]]));
   return {
     ...base,
     ...kept,
@@ -312,7 +383,8 @@ function exercisesForToday(r, { short = false } = {}) {
   }
   if (short) {
     const labels = exerciseLabels(list);
-    const keep = list.filter((e, i) => e.block === 'warmup' || e.main || /^A\d$/.test(labels[i]));
+    const pullDay = list.some(e => e.pullup === 'main');
+    const keep = list.filter((e, i) => e.block === 'warmup' || e.main || (pullDay && e.pullup) || /^A\d$/.test(labels[i]));
     list.forEach(e => { if (!keep.includes(e) && !e.generated) omitted.push(e.id); });
     list = keep;
   }
@@ -344,7 +416,10 @@ function startWorkout(routineId, { short = false } = {}) {
     phase: r.planKey ? Store.settings.phase || 1 : undefined,
     omitted,
     exercises: list.map(ex => {
-      const history = Store.lastPerformances(ex, 3);
+      // Lighter-week workouts don't count as "last time": weights carry on from before.
+      const all = Store.lastPerformances(ex, 8);
+      const usual = all.filter(h => !h.deload);
+      const history = (usual.length ? usual : all).slice(0, 3);
       const last = history[0] || null;
       const prev = last ? matchLastSets(last.sets, ex.sets) : [];
       const deload = deloadPct && ex.type === 'weight' ? deloadPct : 0;
@@ -360,6 +435,8 @@ function startWorkout(routineId, { short = false } = {}) {
         type: ex.type,
         ...planFields(ex),
         supersetNext: !!ex.supersetNext,
+        repMin: ex.repStep ? ex.sets.find(x => !x.warmup)?.reps : undefined,
+        dropTo: deload ? undefined : dropWeightFor(ex, prog, history),
         note: '',
         last, // shown as "Last time: …" while logging; not saved into history
         progressNote: prog.note,
@@ -373,7 +450,7 @@ function startWorkout(routineId, { short = false } = {}) {
           if (!t.warmup) {
             if (prog.weight != null) weight = (weight ?? prog.from) + (prog.weight - prog.from);
             if (prog.reps != null) { targetReps = prog.reps; reps = prog.reps; }
-            if (deload) weight = lighter(weight);
+            if (deload) { weight = lighter(weight); if (ex.repStep) reps = targetReps; }
           }
           return {
             warmup: t.warmup,
@@ -397,8 +474,7 @@ function startWorkout(routineId, { short = false } = {}) {
       return e;
     }),
   };
-  const max = strictPullupMax();
-  session.exercises.forEach(e => { if (e.pullup) applyPullupStep(e, max); });
+  applyPullupPlan(session.exercises);
   const st = Store.settings;
   const finisherKey = st.finisherName.trim().toLowerCase();
   if (st.finisherOn && finisherKey && !session.exercises.some(ex => ex.name.trim().toLowerCase() === finisherKey)) {
@@ -489,6 +565,10 @@ function targetText(ex, s) {
   if (ex.type === 'time') return s.target.seconds ? `${s.target.seconds}s` : '—';
   const r = s.target.reps;
   if (r == null) return '—';
+  if (ex.repStep) {
+    const last = ex.sets.indexOf(s) === lastWorkingIndex(ex.sets);
+    return `${r}${last && isToFailure(effortAimFor(ex, true, s)) ? '+' : ''}${ex.perSide ? `/${ex.perSide}` : ''}`;
+  }
   const range = ex.repMax && ex.repMax > r && !s.test ? `–${ex.repMax}` : '';
   return `${r}${range}${ex.perSide ? `/${ex.perSide}` : ''}`;
 }
@@ -534,19 +614,32 @@ const RIR_CHOICES = [[6, '4+'], [7, '3'], [8, '2'], [9, '1'], [10, '0']];
 // The reps-left aim for a set: the last working set can have its own aim.
 function effortAim(ex, setIndex) {
   const set = ex.sets[setIndex];
-  const lastWorking = ex.sets.map((x, i) => (x.warmup || x.drop || x.test ? -1 : i)).filter(i => i >= 0).pop();
-  return effortAimFor(ex, Number(setIndex) === lastWorking, set);
+  return effortAimFor(ex, Number(setIndex) === lastWorkingIndex(ex.sets), set);
+}
+const aimText = ([lo, hi]) => (lo === hi ? lo : hi >= 4 ? `${lo}+` : `${lo}–${hi}`);
+
+// A clear line above the last working set: to failure, or how many to leave.
+function lastSetCue(ex, setIndex) {
+  if (setIndex !== lastWorkingIndex(ex.sets) || Store.active?.past || ex.finisher || ex.max || ex.type === 'time' || ex.block === 'warmup') return '';
+  if (ex.pullup === 'main' || ex.pullup === 'negatives') return '';
+  const aim = effortAimFor(ex, true, ex.sets[setIndex]);
+  if (!aim) return '';
+  return isToFailure(aim)
+    ? '<div class="last-set fail">Last set: <strong>TO FAILURE</strong></div>'
+    : `<div class="last-set">Last set: stop with ${aimText(aim)} left</div>`;
 }
 
 function effortRow(ex, exIndex, setIndex, s) {
-  if (!s.done || s.warmup || s.drop || ex.finisher || Store.active?.past || !Store.settings.askEffort) return '';
-  const aim = effortAim(ex, setIndex);
-  if (!aim || (aim[0] === 0 && aim[1] === 0) || s.max) return ''; // to failure: nothing to ask
-  const [lo, hi] = aim;
-  const inAim = rpe => { const left = 10 - rpe; return left >= lo && (left <= hi || (hi >= 4 && left >= 4)); };
+  if (!s.done || s.warmup || ex.finisher || Store.active?.past || !Store.settings.askEffort) return '';
+  const aim = s.drop ? null : effortAim(ex, setIndex); // drop sets: asked, with no aim
+  if ((!aim && !s.drop) || s.max || ex.max) return '';
+  const [lo, hi] = aim || [];
+  const inAim = rpe => {
+    if (!aim) return false;
+    const left = 10 - rpe; return left >= lo && (left <= hi || (hi >= 4 && left >= 4)); };
   return `
     <div class="effort-row" data-effort-for="${exIndex}-${setIndex}">
-      <span class="muted small">Reps left?<br><span class="aim">aim ${lo === hi ? lo : hi >= 4 ? `${lo}+` : `${lo}–${hi}`}</span></span>
+      <span class="muted small">Reps left?<br><span class="aim">${aim ? `aim ${aimText(aim)}` : 'drop set'}</span></span>
       ${RIR_CHOICES.map(([rpe, label]) => `
         <button class="${s.rpe === rpe ? 'on' : ''} ${inAim(rpe) ? 'aimed' : ''}" data-w-action="effort" data-ex="${exIndex}" data-set="${setIndex}" data-rpe="${rpe}" aria-pressed="${s.rpe === rpe}" aria-label="${label} reps left${inAim(rpe) ? ' (your aim)' : ''}">${label}</button>`).join('')}
     </div>`;
@@ -583,12 +676,13 @@ function planLine(ex) {
   if (!ex.effort && !ex.rest && !ex.tempo) return '';
   const work = ex.sets.filter(s => !s.warmup && !s.drop && !s.test);
   const first = work[0]?.target;
-  const reps = ex.max ? 'max' : ex.type === 'time' ? (first?.seconds ? `${first.seconds}s` : '') : first?.reps
+  const reps = ex.max ? 'max' : ex.repStep && first?.reps ? `${first.reps}` : ex.type === 'time' ? (first?.seconds ? `${first.seconds}s` : '') : first?.reps
     ? `${first.reps}${ex.repMax > first.reps ? `–${ex.repMax}` : ''}` : '';
   const side = ex.perSide ? ` each ${ex.perSide}` : '';
   const extraLeft = work.some(s => s.side === 'L') ? ' + 1 left' : '';
   const bits = [
     reps ? `${work.filter(s => !s.side).length} × ${reps}${side}${extraLeft}` : '',
+    ex.repStep && ex.repMin ? `reps ${repRungs(ex.repMin, ex).join(' → ')}` : '',
     restText(ex.rest) ? `rest ${restText(ex.rest)}` : '',
     ex.tempo ? `tempo ${ex.tempo}` : '',
     EFFORTS[ex.effort]?.text || '',
@@ -617,9 +711,11 @@ function sessionExerciseCard(ex, i, all, label) {
 
   let working = 0;
   const isTime = ex.type === 'time';
-  const lastWork = ex.last ? ex.last.sets.filter(s => !s.warmup && !s.drop) : [];
+  // Working sets, each followed by its drops: "5 × 20 → 3 × 15, 8 × 20".
+  const lastWork = ex.last ? ex.last.sets.filter(s => !s.warmup) : [];
+  const setsText = sets => sets.map((s, j) => `${j ? (s.drop ? ' → ' : ', ') : ''}${fmtSet(ex.type, s)}`).join('');
   const lastLine = Store.active?.past ? '' : ex.last
-    ? `Last time (${shortDate(ex.last.date)}): ${(lastWork.length ? lastWork : ex.last.sets).map(s => fmtSet(ex.type, s)).join(', ')}`
+    ? `Last time (${shortDate(ex.last.date)}): ${setsText(lastWork.length ? lastWork : ex.last.sets)}`
     : 'First time doing this one';
   const bumpLine = ex.progressNote ? `<div class="${ex.up || ex.finisher ? 'bump-line' : 'hold-line muted'} small">${esc(ex.progressNote)}</div>` : '';
   const deloadLine = ex.deload ? `<div class="bump-line small">↓ Lighter week: working sets at ${ex.deload}%</div>` : '';
@@ -651,7 +747,7 @@ function sessionExerciseCard(ex, i, all, label) {
       <div class="muted small last-line">${lastLine}</div>
       ${bumpLine}${deloadLine}
       <div class="log-row head ${isTime ? 'timed' : ''}">${head}</div>
-      ${ex.sets.map((s, j) => logRow(ex, i, s, j, s.warmup || s.drop || s.test || s.side ? '' : ++working) + effortRow(ex, i, j, s) + painRow(ex, i, j, s) + setMenuRow(ex, i, j, s)).join('')}
+      ${ex.sets.map((s, j) => lastSetCue(ex, j) + logRow(ex, i, s, j, s.warmup || s.drop || s.test || s.side ? '' : ++working) + effortRow(ex, i, j, s) + painRow(ex, i, j, s) + setMenuRow(ex, i, j, s)).join('')}
       <button class="link-btn" data-w-action="add-set" data-ex="${i}">+ Add set</button>
       <input class="ex-note" data-w-field="note" data-ex="${i}" value="${esc(ex.note)}" placeholder="Note for today (optional)" aria-label="Note for ${esc(ex.name)}">
     </div>`;
@@ -759,6 +855,7 @@ viewEl.addEventListener('click', e => {
       if (set.done) row.insertAdjacentHTML('afterend', effortRow(ex, btn.dataset.ex, btn.dataset.set, set) + painRow(ex, btn.dataset.ex, btn.dataset.set, set));
       unlockSound(); // phones only allow sound that follows a tap
       if (set.done) startRestAfter(s, Number(btn.dataset.ex), set);
+      Store.setActive(s);
       tick();
       return;
     }
@@ -802,7 +899,8 @@ viewEl.addEventListener('click', e => {
       ex.sets.splice(Number(btn.dataset.set), 1);
       break;
     case 'drop-set': {
-      // A lighter set straight after this one: about 20% less weight.
+      // A lighter set straight after this one: the weight you came from after
+      // a jump, otherwise about 20% less. Reps: what's left of the goal.
       const j = Number(btn.dataset.set);
       const from = ex.sets[j];
       const step = Store.settings.weightStep;
@@ -814,9 +912,13 @@ viewEl.addEventListener('click', e => {
         weight = Math.max(0, Math.round((weight * 0.8) / step) * step);
         if (weight >= from.weight) weight = Math.max(0, from.weight - step);
       }
+      if (!from.drop && ex.dropTo && ex.dropTo < from.weight) weight = ex.dropTo;
+      const goal = from.target?.reps ?? from.reps;
+      const left = goal - (from.reps ?? 0);
+      if (from.done) restEndsAt = null; // go straight into the drop
       ex.sets.splice(j + 1, 0, {
         warmup: false, drop: true, target: null,
-        reps: from.target?.reps ?? from.reps, weight, seconds: null, done: false,
+        reps: left > 0 ? left : goal, weight, seconds: null, done: false,
       });
       break;
     }
@@ -891,9 +993,9 @@ viewEl.addEventListener('click', e => {
       return;
     }
     case 'add-set': {
-      const last = ex.sets[ex.sets.length - 1];
+      const last = ex.sets[lastWorkingIndex(ex.sets) ?? ex.sets.length - 1];
       ex.sets.push({
-        warmup: false, target: null,
+        warmup: false, target: ex.repStep && last?.target ? { ...last.target } : null,
         reps: last?.reps ?? null, weight: last?.weight ?? null, seconds: last?.seconds ?? null, band: last?.band,
         done: !!s.past,
       });
@@ -977,6 +1079,9 @@ function routineUpdate(s) {
           : { warmup: !!x.warmup, reps: x.reps, weight: x.weight, seconds: x.seconds }),
         ...(x.side ? { side: x.side } : {}),
       }));
+    // Keep the bottom of the rep ladder, not today's step.
+    const base = planned?.repStep && planned.sets.find(x => !x.warmup)?.reps;
+    if (base) today.forEach(x => { if (!x.warmup) x.reps = base; });
     if (!planned) {
       if (!today.length) continue;
       lines.push(`Add ${ex.name} (${plural(count(today, false), 'set')})`);
@@ -1018,8 +1123,34 @@ function routineUpdate(s) {
 function startRestAfter(s, exIndex, set) {
   const ex = s.exercises[exIndex];
   const next = s.exercises[exIndex + 1];
+  // A drop set comes straight after its set: no rest in between.
+  const following = ex.sets[ex.sets.indexOf(set) + 1];
+  if (following?.drop && !following.done) { restEndsAt = null; return; }
+  s.restCue = nextSetCue(s, exIndex);
   const rest = !ex.rest && ex.supersetNext && next && !next.skipped && !next.finisher ? 0 : restAfter(ex, set);
   if (rest && !s.past) restEndsAt = Date.now() + rest * 1000;
+}
+
+// "Next: last set, to failure" while you rest before one. Looks at the next
+// set in this exercise or superset (which alternates between exercises).
+function nextSetCue(s, exIndex) {
+  const list = s.exercises;
+  let from = exIndex, to = exIndex;
+  while (from > 0 && list[from - 1].supersetNext) from--;
+  while (to < list.length - 1 && list[to].supersetNext) to++;
+  const queue = [];
+  list.slice(from, to + 1).forEach((ex, i) => {
+    if (ex.skipped || ex.finisher || ex.max) return;
+    let n = 0;
+    ex.sets.forEach((set, j) => {
+      if (set.warmup || set.drop || set.test) return;
+      n++;
+      if (!set.done) queue.push({ ex, n, i, j });
+    });
+  });
+  const next = queue.sort((a, b) => a.n - b.n || a.i - b.i)[0];
+  if (!next || next.j !== lastWorkingIndex(next.ex.sets) || !isToFailure(effortAimFor(next.ex, true, next.ex.sets[next.j]))) return '';
+  return `Next: ${to > from ? `${next.ex.name}, ` : ''}last set, to failure`;
 }
 
 const restBar = document.getElementById('rest-bar');
@@ -1055,7 +1186,8 @@ function tick() {
   const left = Math.ceil((restEndsAt - Date.now()) / 1000);
   restBar.hidden = false;
   restBar.classList.toggle('over', left <= 0);
-  restBar.querySelector('.rest-time').textContent = left > 0 ? `Rest ${mmss(left)}` : 'Rest over. Next set!';
+  const cue = Store.active?.restCue;
+  restBar.querySelector('.rest-time').innerHTML = `${left > 0 ? `Rest ${mmss(left)}` : 'Rest over. Next set!'}${cue ? `<small>${esc(cue)}</small>` : ''}`;
   if (left <= 0 && !buzzed) {
     buzzed = true;
     const how = Store.settings.restAlert;

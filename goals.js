@@ -30,6 +30,13 @@ function bestReps(test) {
   return best;
 }
 
+// Strict pull-ups in your best 3 sets of one workout, 10 a set at most.
+function bestPullupTotal() {
+  return Math.max(0, ...Store.sessions.map(s => s.exercises.filter(e => PULLUP.test(e.name.trim()))
+    .flatMap(e => e.sets.filter(x => !x.warmup && !x.band).map(x => Math.min(PULLUP_GOAL.reps, x.reps || 0)))
+    .sort((a, b) => b - a).slice(0, PULLUP_GOAL.sets).reduce((n, x) => n + x, 0)));
+}
+
 function goalBar(fraction, label) {
   const pct = Math.max(0, Math.min(100, Math.round(fraction * 100)));
   return `<div class="goal-bar" role="img" aria-label="${esc(label)}: ${pct}%"><i style="width:${pct}%"></i></div>`;
@@ -71,8 +78,10 @@ function renderGoals() {
 
   // Strict pull-ups.
   const pull = bestReps(PULLUP);
-  cards.push(goalCard('Strict pull-ups', pull, `${g.pullups}–20`, pull / g.pullups,
-    'Best unassisted set. Tested every 2 weeks on a pull-up day.'));
+  const total = bestPullupTotal();
+  const goalTotal = PULLUP_GOAL.sets * PULLUP_GOAL.reps;
+  cards.push(goalCard(`Strict pull-ups: ${PULLUP_GOAL.sets} × ${PULLUP_GOAL.reps}`, total, `${goalTotal} reps`, total / goalTotal,
+    `Your best 3 sets in one workout, up to ${PULLUP_GOAL.reps} reps each. Best single set: ${pull}. Tested every 2 weeks on Upper B.`));
 
   // The big three, by estimated 1-rep max.
   for (const lift of GOAL_LIFTS) {

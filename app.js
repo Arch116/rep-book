@@ -118,6 +118,7 @@ function planDetailsHTML(ex, i) {
     <div class="plan-details">
       <div class="plan-grid">
         ${number('repMax', ex.repMax, 'Top of rep range', 'fixed')}
+        ${select('repStep', [['', 'No steps'], ['1', '1 rep at a time'], ['2', '2 reps at a time']], 'Reps climb by')}
         ${select('perSide', [['', '–'], ['leg', 'Each leg'], ['arm', 'Each arm'], ['side', 'Each side']], 'Reps counted')}
         ${number('restMin', ex.rest?.[0], 'Rest (sec)', 'default')}
         ${number('restMax', ex.rest?.[1], 'Up to (sec)')}
@@ -215,6 +216,8 @@ function setPlanField(ex, key, value) {
     else ex.rest = [rest[0], rest[1] ?? rest[0]];
   } else if (key === 'repMax') {
     if (num) ex.repMax = num; else clear('repMax');
+  } else if (key === 'repStep') {
+    if (num) ex.repStep = num; else clear('repStep');
   } else if (key === 'phases') {
     if (value) ex.phases = value.split(',').map(Number); else clear('phases');
   } else if (value === '') clear(key);

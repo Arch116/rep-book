@@ -711,3 +711,13 @@ div.cp-item { cursor: default; }
 .stopwatch .sw-row button { min-height: 40px; padding: 0 12px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
 /* Room so the stopwatch never covers the set you're timing. */
 body.sw-on .view { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 300px); }
+
+/* What to do on the last working set, and the same reminder on the rest bar */
+.last-set { margin: 2px 0 6px; padding-left: 37px; color: var(--muted); font-size: 0.8rem; }
+.last-set.fail { color: var(--accent); }
+.last-set.fail strong {
+  display: inline-block; padding: 2px 9px; border-radius: 999px;
+  background: var(--accent); color: var(--accent-text); letter-spacing: 0.03em;
+}
+.rest-bar.over .rest-time small { color: inherit; }
+.rest-bar .rest-time small { display: block; color: var(--accent); font-size: 0.78rem; line-height: 1.25; }

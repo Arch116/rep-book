@@ -13,6 +13,7 @@ const Store = (() => {
   //              exercises: [{ id, name, type, note, finisher, sets: [{ warmup, drop, target, reps, weight, seconds, done }] }] }]
   //   sessions are kept in date order (oldest first), so "last time" means the latest date
   //   drop: a lighter set added straight after one you couldn't finish
+  //   deload (on an exercise): done in a lighter week, so weight suggestions skip it
   // active: the workout in progress (same shape as a session), or null
   // activeChangedAt: when `active` last changed (so the newest device wins)
   // deleted: ids of deleted routines/workouts (so a deletion on one device
@@ -58,8 +59,9 @@ const Store = (() => {
     feetPlanted: true,        // feet-planted lifting only until cleared (no jumps, runs, hops, single-leg)
     clearanceDate: '2027-02-06', // appointment: Home asks "cleared?" from this day on
     clearanceSnoozedUntil: null, // "Not yet" pushes that question back a week
-    goals: { bodyweightFrom: 239, bodyweightTo: 205, bodyweightBy: '2027-06-01', pullups: 15,
+    goals: { bodyweightFrom: 239, bodyweightTo: 205, bodyweightBy: '2027-06-01',
       bench: 315, squat: 350, deadlift: 405, pushups: 100, fiveK: 25 * 60 },
+    pullupsFrom: null,        // when the pull-up stages began: earlier strict sets don't count
     dunkedAt: null,
     weeklyGoal: 4,            // workouts per week (0 = no goal)
     askEffort: true,          // ask "reps left in the tank" after each set
@@ -250,9 +252,10 @@ const Store = (() => {
       // A past workout keeps the times you entered.
       if (!s.past || !s.finishedAt) s.finishedAt = now();
       delete s.past;
+      delete s.restCue;
       s.exercises = s.exercises
         .filter(ex => !ex.skipped)
-        .map(({ last, bump, up, progressNote, deload, showTools, skipped, skipReason, ...ex }) => ({ ...ex, sets: ex.sets.filter(set => set.done) }))
+        .map(({ last, bump, up, progressNote, dropTo, showTools, skipped, skipReason, ...ex }) => ({ ...ex, sets: ex.sets.filter(set => set.done) }))
         .filter(ex => ex.sets.length);
       s.updatedAt = now();
       data.sessions.push(s);
@@ -292,7 +295,7 @@ const Store = (() => {
         const s = data.sessions[i];
         const ex = s.exercises.find(e => e.id === exercise.id) ||
                    s.exercises.find(e => e.name.trim().toLowerCase() === name);
-        if (ex) found.push({ date: s.startedAt, sets: ex.sets });
+        if (ex) found.push({ date: s.startedAt, sets: ex.sets, deload: !!ex.deload });
       }
       return found;
     },

@@ -2,8 +2,8 @@
 //
 // - Barbell: the bar plus the same plates on each side, using only the
 //   plates you own (Settings > Weights says how many pairs of each).
-// - Cable: your bumper plates go straight on the pulley, so any mix of
-//   the plates you own (both plates of every pair).
+// - Cable: the pulley carriage has a post on each side, so it loads like a
+//   bar: the same plates on both sides. The weight logged is the total.
 // - Dumbbells: only the pairs you own.
 // Bands and bodyweight have no weight to suggest.
 
@@ -27,13 +27,13 @@ function guessEquipment(name, barbellOk) {
   return 'other';
 }
 
-// Plates as a list of single plates, e.g. two pairs of 45s = [45, 45, 45, 45].
-// `perSide` gives one plate of each pair (for one side of a barbell).
-function plateList(perSide) {
+// Plates for one side as a list, e.g. two pairs of 45s = [45, 45].
+// One plate of each pair: what can go on one side of the bar or pulley.
+function plateList() {
   const counts = Store.settings.plateCounts || {};
   const list = [];
   for (const [size, pairs] of Object.entries(counts)) {
-    for (let i = 0; i < (Number(pairs) || 0) * (perSide ? 1 : 2); i++) list.push(Number(size));
+    for (let i = 0; i < (Number(pairs) || 0); i++) list.push(Number(size));
   }
   return list.sort((a, b) => b - a);
 }
@@ -62,12 +62,12 @@ function plateCombos(plates) {
   return new Map([...best.entries()].map(([q, used]) => [q / 4, used]));
 }
 
-let comboCache = { key: '', side: null, stack: null };
+let comboCache = { key: '', side: null };
 function combos() {
   const st = Store.settings;
   const key = JSON.stringify(st.plateCounts);
   if (comboCache.key !== key) {
-    comboCache = { key, side: plateCombos(plateList(true)), stack: plateCombos(plateList(false)) };
+    comboCache = { key, side: plateCombos(plateList()) };
   }
   return comboCache;
 }
@@ -77,7 +77,7 @@ function loadsFor(ex) {
   const st = Store.settings;
   const eq = equipmentOf(ex);
   if (eq === 'barbell') return [...combos().side.keys()].map(side => st.barWeight + side * 2).sort((a, b) => a - b);
-  if (eq === 'cable') return [...combos().stack.keys()].filter(w => w > 0).sort((a, b) => a - b);
+  if (eq === 'cable') return [...combos().side.keys()].filter(w => w > 0).map(side => side * 2).sort((a, b) => a - b);
   if (eq === 'dumbbell') return [...(st.dumbbells || [])].sort((a, b) => a - b);
   return null;
 }
@@ -109,7 +109,7 @@ function loadNearest(ex, w) {
   return loads.reduce((b, x) => (Math.abs(x - w) < Math.abs(b - w) ? x : b), loads[0]);
 }
 
-// What to load for a weight, e.g. "Each side: 45 + 25", "Stack: 25 + 10".
+// What to load for a weight, e.g. "Each side: 45 + 25", or "Can't load…".
 function loadingText(ex, weight) {
   if (!weight) return '';
   const st = Store.settings;
@@ -125,9 +125,9 @@ function loadingText(ex, weight) {
     return `Can't load ${weight} with your plates: nearest ${below} or ${nextLoad(ex, weight, 1) ?? '–'}`;
   }
   if (eq === 'cable') {
-    const used = combos().stack.get(round(weight));
-    if (used) return `On the pulley: ${used.join(' + ')}`;
-    return `Can't make ${weight} with your plates: nearest ${loadAtMost(ex, weight)} or ${nextLoad(ex, weight, 1) ?? '–'}`;
+    const used = combos().side.get(round(weight / 2));
+    if (used) return `Each side: ${used.join(' + ')}`;
+    return `Can't load ${weight} evenly with your plates: nearest ${loadAtMost(ex, weight)} or ${nextLoad(ex, weight, 1) ?? '–'}`;
   }
   if (eq === 'dumbbell' && !(st.dumbbells || []).includes(weight)) {
     return `You don't have ${weight}s: nearest ${loadAtMost(ex, weight)} or ${nextLoad(ex, weight, 1) ?? '–'}`;

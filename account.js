@@ -98,7 +98,7 @@ function weightSettingsHTML() {
     <div class="card">
       ${choices('barWeight', [[45, '45'], [35, '35'], [25, '25'], [15, '15']], st.barWeight, 'Bar weight (lbs)')}
       <div class="setting">
-        <div class="setting-label">Plates you own (pairs). They load the bar and the cable pulley.</div>
+        <div class="setting-label">Plates you own (pairs). The bar and the cable pulley both load the same on each side.</div>
         ${PLATE_SIZES.map(p => `
           <div class="count-row">
             <span>${p} lb</span>
@@ -125,7 +125,7 @@ function weightSettingsHTML() {
     <h2 class="section-label">Weights</h2>
     <div class="card">
       ${choices('weightStep', [[2.5, '2.5'], [5, '5'], [10, '10']], st.weightStep, 'The − / + buttons change weight by (lbs), for exercises without set equipment')}
-      ${onOff('autoIncrease', st.autoIncrease, 'Suggest weights', 'Hit every rep and the next workout starts heavier, using only weights you can load. Miss twice in a row and it backs off about 10%.')}
+      ${onOff('autoIncrease', st.autoIncrease, 'Suggest weights', 'Reps climb a step each time you hit the goal on every set (4 → 5 → 6 on main lifts, 8 → 10 → 12 on the rest), then the weight goes up, using only weights you can load. Fall short of the lowest step twice in a row and it backs off about 10%.')}
       ${st.autoIncrease ? `
         ${choices('incUpper', [[2.5, '+2.5'], [5, '+5'], [10, '+10']], st.incUpper, 'Upper-body lifts')}
         ${choices('incLower', [[5, '+5'], [10, '+10'], [15, '+15'], [20, '+20']], st.incLower, 'Leg and hip lifts (squats, deadlifts…)')}` : ''}

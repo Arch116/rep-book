@@ -83,7 +83,8 @@ function renderHistory(sessionId, extra) {
       html += `<h2 class="section-label">${m}</h2>`;
       month = m;
     }
-    const setCount = s.exercises.reduce((n, ex) => n + ex.sets.filter(x => !x.warmup && !x.drop).length, 0);
+    const working = s.exercises.flatMap(ex => ex.sets.filter(x => !x.warmup));
+    const setCount = working.length, drops = working.filter(x => x.drop).length;
     const highlights = s.kind === 'run' ? esc(runSummary(s)) : s.exercises.map(ex => `${esc(ex.name)} ${fmtSet(ex.type, bestSet(ex))}`).join(' · ');
     html += `
       <a class="card routine-card" href="#/history/${s.id}">
@@ -92,7 +93,7 @@ function renderHistory(sessionId, extra) {
             <span class="routine-name">${esc(s.routineName)}</span>
             <span class="muted small">${longDate(s.startedAt)}</span>
           </div>
-          <div class="muted">${s.kind === 'run' ? (s.run?.type === 'walk' ? 'Walk' : 'Run') : `${setCount} working set${setCount === 1 ? '' : 's'}`}${s.finishedAt ? ` · ${durationText(s)}` : ''}</div>
+          <div class="muted">${s.kind === 'run' ? (s.run?.type === 'walk' ? 'Walk' : 'Run') : `${setCount} working set${setCount === 1 ? '' : 's'}${drops ? ` (${drops} drop${drops === 1 ? '' : 's'})` : ''}`}${s.finishedAt ? ` · ${durationText(s)}` : ''}</div>
           <div class="muted small">${highlights}</div>
         </div>
         <span class="chevron" aria-hidden="true">›</span>

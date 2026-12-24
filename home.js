@@ -42,6 +42,16 @@ function recentBests(limit = 3) {
 /* ---------- Training plan cards ---------- */
 
 function loadPlanCardHTML() {
+  if (planOutdated() && canUpgradePlan()) {
+    const small = Number(Store.settings.plateCounts?.[1.25]) > 0;
+    return `
+      <div class="card plan-card">
+        <div class="stat-label">Plan update</div>
+        <div class="muted">Main lifts go 4 → 5 → 6 reps and the other lifts 8 → 10 → 12, then the weight goes up. Pull-ups get a new plan toward 3 × 10, with band-assisted pull-ups in place of lat pulldown on Upper A. Your history and your own changes to exercises, sets, weights and order stay.</div>
+        ${small ? '' : '<div class="muted small">Your 1.25 lb plates aren’t entered yet. <a href="#/settings">Add them in Settings</a> to get 2.5 lb jumps.</div>'}
+        <button class="btn block" data-home-action="upgrade-plan">Update my routines</button>
+      </div>`;
+  }
   if (planOutdated()) {
     return `
       <div class="card plan-card">
@@ -327,6 +337,8 @@ viewEl.addEventListener('click', e => {
   } else if (a === 'update-plan') {
     if (!confirm('Update Upper A, Lower A, Upper B and Lower B? Changes you made to those four routines are replaced. Your history, phase and checkpoints stay.')) return;
     loadTrainingPlan({ routinesOnly: true });
+  } else if (a === 'upgrade-plan') {
+    upgradePlanRoutines();
   } else if (a === 'save-checkin') {
     if (CHECKIN_FIELDS.some(([k]) => checkinDraft?.[k] == null)) return alert('Tap a number for each one (0 = no pain).');
     Store.saveCheckin(dayKey(new Date()), checkinDraft);

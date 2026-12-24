@@ -27,6 +27,14 @@ const planSets = (n, reps, weight, o = {}) => {
   return list;
 };
 
+// Rep ladders: hit the goal on every set and it climbs a step; after the top
+// step the weight goes up and you start again from the bottom.
+const MAIN_REPS = { reps: 4, repMax: 6, repStep: 1 };  // bench, deadlift, squat: 4 → 5 → 6
+const AUX_REPS = { reps: 8, repMax: 12, repStep: 2 };  // the other weighted lifts: 8 → 10 → 12
+const ladderEx = (name, { reps, ...ladder }, n, weight, o) => planEx(name, { ...o, ...ladder, sets: planSets(n, reps, weight) });
+const mainEx = (name, n, weight, o) => ladderEx(name, MAIN_REPS, n, weight, { main: true, autoWarmups: true, ...o });
+const auxEx = (name, n, weight, o) => ladderEx(name, AUX_REPS, n, weight, o);
+
 const WARMUP = {
   carry: () => planEx("Farmer's carry", { type: 'time', equipment: 'dumbbell', block: 'warmup', effort: 'quality', rest: [30, 30],
     cue: 'Standing hold 30–40 sec with the 50s. Walk once loaded walking feels normal on your left foot.',
@@ -38,8 +46,11 @@ const WARMUP = {
 };
 const pushupMax = () => planEx('Push-ups', { type: 'bodyweight', equipment: 'bodyweight', effort: 'fail', max: true, rest: [0, 0],
   cue: 'One set, as many as you can.', progression: 'none', sets: planSets(1, null) });
+const NEGATIVE_CUE = secs => `Hold 2 sec at the top, then ${secs} sec down.`;
 const negatives = () => planEx('Pull-up negatives', { type: 'bodyweight', equipment: 'bodyweight', effort: 'pullup', rest: [60, 60],
-  pullup: 'negatives', cue: '5-sec lowering.', progression: 'none', sets: planSets(2, 3) });
+  pullup: 'negatives', cue: NEGATIVE_CUE(5), progression: 'none', sets: planSets(3, 3) });
+const assisted = n => planEx('Band-assisted pull-ups', { type: 'bodyweight', equipment: 'band', effort: 'one', rest: [90, 90], pullup: 'assisted', repMax: 8,
+  progression: 'none', cue: 'Note which band you used.', sets: planSets(n, 5) });
 
 // One core exercise a day, each a different kind: hanging leg raise (Upper A),
 // Pallof press (Lower A), dead bug (Upper B), side plank (Lower B).
@@ -54,58 +65,98 @@ const CORE = {
 const deadHang = () => planEx('Dead hang', { type: 'time', equipment: 'bodyweight', effort: 'fail', max: true, rest: [0, 0], progression: 'none', cue: 'Hang as long as you can.', sets: planSets(1, null, null) });
 
 // Shared auxiliaries: the same on both upper days, and on both lower days.
-const UPPER_AUX = () => [
-  planEx('Chest-supported DB row', { equipment: 'dumbbell', effort: 'moderate', rest: [60, 60], repMax: 14, supersetNext: true, sets: planSets(3, 10, 40) }),
-  planEx('Seated DB shoulder press', { equipment: 'dumbbell', effort: 'moderate', rest: [60, 60], repMax: 12, sets: planSets(3, 8, 30) }),
-  planEx('DB fly', { equipment: 'dumbbell', effort: 'failLast', rest: [60, 60], repMax: 16, cue: 'Flat bench, slight bend in the elbows, stretch at the bottom.', sets: planSets(3, 12, 20) }),
-  planEx('Lat pulldown', { equipment: 'cable', effort: 'moderate', rest: [60, 60], repMax: 14, supersetNext: true, cue: 'High pulley, close/neutral grip, 3-sec lowering.', sets: planSets(3, 10, 120) }),
-  planEx('Lean-in DB lateral raise', { equipment: 'dumbbell', effort: 'failLast', rest: [60, 60], repMax: 19, sets: planSets(3, 15, 15) }),
-  planEx('Cable tricep pushdown', { equipment: 'cable', effort: 'failLast', rest: [45, 45], repMax: 16, supersetNext: true, cue: 'High pulley, rope.', sets: planSets(2, 12, 30) }),
-  planEx('Incline DB curl', { equipment: 'dumbbell', effort: 'failLast', rest: [45, 45], repMax: 14, sets: planSets(2, 10, 15) }),
+// The one difference on upper days is the vertical pull (`pull`): band-assisted
+// pull-ups on Upper A, lat pulldown on Upper B.
+const pulldown = () => auxEx('Lat pulldown', 3, 120, { equipment: 'cable', inc: 5, effort: 'moderate', rest: [60, 60], cue: 'High pulley, close/neutral grip, 3-sec lowering.' });
+const UPPER_AUX = pull => [
+  auxEx('Chest-supported DB row', 3, 40, { equipment: 'dumbbell', effort: 'moderate', rest: [60, 60], supersetNext: true }),
+  auxEx('Seated DB shoulder press', 3, 30, { equipment: 'dumbbell', effort: 'moderate', rest: [60, 60] }),
+  auxEx('DB fly', 3, 20, { equipment: 'dumbbell', effort: 'one', rest: [60, 60], cue: 'Flat bench, slight bend in the elbows, stretch at the bottom.' }),
+  { ...pull, supersetNext: true },
+  auxEx('Lean-in DB lateral raise', 3, 15, { equipment: 'dumbbell', effort: 'failLast', rest: [60, 60] }),
+  auxEx('Cable tricep pushdown', 2, 30, { equipment: 'cable', inc: 2.5, effort: 'failLast', rest: [45, 45], supersetNext: true, cue: 'High pulley, rope.' }),
+  auxEx('Incline DB curl', 2, 15, { equipment: 'dumbbell', effort: 'failLast', rest: [45, 45] }),
   pushupMax(),
 ];
 // The upper auxiliaries with the day's core exercise just before the push-up set.
 const withCore = (aux, core) => [...aux.slice(0, -1), core, aux.at(-1)];
+const LEG_EXT_CUE = 'Low pulley, ankle strap.';
 const LOWER_AUX = () => [
-  planEx('Barbell hip thrust', { equipment: 'barbell', effort: 'moderate', rest: [60, 60], lower: true, supersetNext: true, sets: planSets(3, 10, 135) }),
-  planEx('Cable leg extension', { equipment: 'cable', effort: 'about2', rest: [60, 60], repMax: 12, perSide: 'leg', tempo: '3-0-3', askPain: true,
-    cue: 'Low pulley, ankle strap. Knee pain 3/10 max.', sets: planSets(3, 10, 20) }),
-  planEx('Lying cable hamstring curl', { equipment: 'cable', effort: 'failLast', rest: [45, 45], repMax: 12, perSide: 'leg', sets: planSets(2, 10, 15) }),
+  auxEx('Barbell hip thrust', 3, 135, { equipment: 'barbell', effort: 'moderate', rest: [60, 60], lower: true, supersetNext: true }),
+  auxEx('Cable leg extension', 3, 20, { equipment: 'cable', inc: 2.5, effort: 'failLast', rest: [60, 60], perSide: 'leg', tempo: '3-0-3', askPain: true,
+    cue: LEG_EXT_CUE }),
+  auxEx('Lying cable hamstring curl', 2, 15, { equipment: 'cable', inc: 2.5, effort: 'failLast', rest: [45, 45], perSide: 'leg' }),
 ];
 
 // Upper A = chest, Upper B = back, Lower A = deadlift, Lower B = squat.
 const PLAN_ROUTINES = [
   { planKey: 'upperA', name: 'Upper A', focus: 'upper', day: 1, exercises: () => [
     WARMUP.carry(), WARMUP.pullAparts(),
-    planEx('Bench press', { equipment: 'barbell', effort: 'heavy', rest: [120, 180], main: true, autoWarmups: true, smallJumps: true, cue: 'Safeties set.', sets: planSets(3, 5, 185) }),
-    planEx('Incline bench press', { equipment: 'barbell', effort: 'moderate', rest: [90, 90], repMax: 10, smallJumps: true, cue: 'Bench at 45 degrees.', sets: planSets(3, 8, 115) }),
-    ...withCore(UPPER_AUX(), CORE.legRaise()),
+    mainEx('Bench press', 3, 185, { equipment: 'barbell', effort: 'heavy', rest: [120, 180], smallJumps: true, cue: 'Safeties set.' }),
+    auxEx('Incline bench press', 3, 115, { equipment: 'barbell', effort: 'moderate', rest: [90, 90], smallJumps: true, cue: 'Bench at 45 degrees.' }),
+    ...withCore(UPPER_AUX(assisted(3)), CORE.legRaise()),
   ] },
   { planKey: 'lowerA', name: 'Lower A', focus: 'lower', day: 2, exercises: () => [
     WARMUP.carry(), WARMUP.spanish(),
     { name: 'Jump work', type: 'bodyweight', kind: 'jumps', jumpDay: 'tue', sets: [] },
-    planEx('Deadlift', { equipment: 'barbell', effort: 'heavy', rest: [120, 180], main: true, autoWarmups: true, lower: true, sets: planSets(3, 5, 255) }),
-    planEx('Goblet squat', { equipment: 'dumbbell', effort: 'moderate', rest: [60, 90], repMax: 14, lower: true, cue: 'One dumbbell held at your chest.', sets: planSets(3, 10, 40) }),
+    mainEx('Deadlift', 3, 255, { equipment: 'barbell', effort: 'heavy', rest: [120, 180], lower: true }),
+    auxEx('Goblet squat', 3, 40, { equipment: 'dumbbell', effort: 'moderate', rest: [60, 90], lower: true, cue: 'One dumbbell held at your chest.' }),
     ...LOWER_AUX(), CORE.pallof(), deadHang(),
   ] },
   { planKey: 'upperB', name: 'Upper B', focus: 'upper', day: 4, exercises: () => [
     WARMUP.carry(), WARMUP.pullAparts(),
-    planEx('Pull-ups', { type: 'bodyweight', equipment: 'bodyweight', effort: 'pullup', rest: [90, 120], pullup: 'main', main: true, cue: 'Strict.', progression: 'none', sets: planSets(5, 1) }),
+    planEx('Pull-ups', { type: 'bodyweight', equipment: 'bodyweight', effort: 'pullup', rest: [120, 180], pullup: 'main', main: true, cue: 'Strict.', progression: 'none', sets: planSets(5, 1) }),
     negatives(),
-    planEx('Band-assisted pull-ups', { type: 'bodyweight', equipment: 'band', effort: 'one', rest: [90, 90], pullup: 'assisted', repMax: 8, progression: 'none', cue: 'Note which band you used.', sets: planSets(2, 5) }),
-    ...withCore(UPPER_AUX(), CORE.deadBug()),
+    assisted(2),
+    ...withCore(UPPER_AUX(pulldown()), CORE.deadBug()),
   ] },
   { planKey: 'lowerB', name: 'Lower B', focus: 'lower', day: 5, exercises: () => [
     WARMUP.carry(), WARMUP.spanish(),
     { name: 'Jump work', type: 'bodyweight', kind: 'jumps', jumpDay: 'fri', sets: [] },
-    planEx('Back squat', { equipment: 'barbell', effort: 'heavy', rest: [120, 180], main: true, autoWarmups: true, lower: true, sets: planSets(3, 5, 195) }),
-    planEx('Romanian deadlift', { equipment: 'barbell', effort: 'moderate', rest: [60, 90], lower: true, sets: planSets(3, 8, 135) }),
+    mainEx('Back squat', 3, 195, { equipment: 'barbell', effort: 'heavy', rest: [120, 180], lower: true }),
+    auxEx('Romanian deadlift', 3, 135, { equipment: 'barbell', effort: 'moderate', rest: [60, 90], lower: true }),
     ...LOWER_AUX(), CORE.sidePlank(), deadHang(),
   ] },
 ];
 // Bumped when the four days above change, so Home can offer the update.
-const PLAN_VERSION = 3;
+const PLAN_VERSION = 4;
 const planOutdated = () => programOn() && (Store.settings.planVersion || 1) < PLAN_VERSION;
+
+// Version 4: rep ladders, last sets to failure and the pull-up stages, applied
+// to the routines as they are now, so your own edits (added or removed
+// exercises, set counts, weights, rest, order) stay.
+const canUpgradePlan = () => (Store.settings.planVersion || 1) === 3;
+function upgradePlanRoutines() {
+  for (const def of PLAN_ROUTINES) {
+    const r = planRoutine(def.planKey);
+    if (!r) continue;
+    const fresh = Object.fromEntries(def.exercises().map(e => [e.name.toLowerCase(), e]));
+    const isUpperA = def.planKey === 'upperA';
+    const hasBand = r.exercises.some(e => e.pullup === 'assisted');
+    const exercises = r.exercises.map(old => {
+      const e = { ...old, sets: old.sets.map(x => ({ ...x })) };
+      const key = e.name.trim().toLowerCase();
+      if (isUpperA && key === 'lat pulldown' && !hasBand) return { id: Store.id(), ...assisted(3), supersetNext: !!e.supersetNext };
+      if (e.pullup === 'negatives') {
+        while (e.sets.filter(x => !x.warmup).length < 3) e.sets.push({ ...negatives().sets[0] });
+        e.cue = NEGATIVE_CUE(5);
+      }
+      if (e.pullup === 'main') e.rest = [120, 180];
+      if (e.type !== 'weight' || e.block === 'warmup' || e.kind || e.pullup || e.progression === 'none') return e;
+      const { reps, ...ladder } = e.main ? MAIN_REPS : AUX_REPS;
+      Object.assign(e, ladder);
+      e.sets.forEach(x => { if (!x.warmup) x.reps = reps; });
+      if (fresh[key]?.inc) e.inc = fresh[key].inc;
+      if (key === 'db fly' || key === 'cable leg extension') e.effort = fresh[key].effort;
+      if (key === 'cable leg extension' && e.cue?.includes('Knee pain 3/10 max.')) e.cue = LEG_EXT_CUE;
+      return e;
+    });
+    if (isUpperA && !exercises.some(e => e.pullup === 'assisted')) exercises.splice(-1, 0, { id: Store.id(), ...assisted(3) });
+    Store.saveRoutine({ ...r, exercises });
+  }
+  Store.setSetting('pullupsFrom', new Date().toISOString());
+  Store.setSetting('planVersion', PLAN_VERSION);
+}
 
 const planRoutine = key => Store.routines.find(r => r.planKey === key);
 const programOn = () => Store.settings.programOn && Store.routines.some(r => r.planKey);
@@ -246,14 +297,20 @@ function jumpExercises(day, phase) {
 }
 
 /* ---------- Pull-ups ---------- */
-// Singles, negatives and band work until 3 strict reps. Then 3 × (max − 1).
-// The band gets lighter as assisted sets get easy, and goes at 8 strict reps.
+// The goal is 3 × 10 strict. Three stages, by your best strict set:
+// 0:    negatives and band work, with one strict try every 2 weeks.
+// 1–2:  five singles building to doubles, band work, fewer negatives.
+// 3+:   3 sets at one rep below your best, up to 3 × 10. No more negatives;
+//       band work ends at 8 (Upper A's becomes strict sets).
 
 const PULLUP = /^(strict )?pull-?ups?( singles)?$/i;
 function strictPullupMax() {
   const since = new Date(Date.now() - 28 * 864e5).toISOString();
+  // Sets logged before the pull-up stages began don't count (no strict rep yet then).
+  const start = Store.settings.pullupsFrom || '';
   let recent = 0, ever = 0;
   for (const s of Store.sessions) {
+    if (s.startedAt < start) continue;
     for (const e of s.exercises) {
       if (!PULLUP.test(e.name.trim())) continue;
       for (const x of e.sets) {
@@ -267,42 +324,123 @@ function strictPullupMax() {
 }
 const lastPullupTest = () => [...Store.sessions].reverse().find(s => s.exercises.some(e => PULLUP.test(e.name.trim()) && e.sets.some(x => x.test)));
 
-// Changes a session exercise to match the pull-up step you're on.
-function applyPullupStep(e, max) {
+const PULLUP_GOAL = { sets: 3, reps: 10 };
+const strictSet = (reps, o = {}) => ({ warmup: false, target: { reps, weight: null, seconds: null }, reps, weight: null, seconds: null, done: false, ...o });
+const strictSets = max => {
+  const reps = Math.min(PULLUP_GOAL.reps, max - 1);
+  return Array.from({ length: PULLUP_GOAL.sets }, () => strictSet(reps));
+};
+const countedSets = last => (last ? last.sets.filter(x => !x.warmup && !x.test && !x.drop) : []);
+
+// Negatives: 3 reps → 4 → 5 at 5 seconds down, then the same at 8 seconds.
+// Each set saves its seconds as `down`.
+function negativeGoal(last) {
+  const work = countedSets(last);
+  if (!work.length) return { reps: 3, down: 5 };
+  const down = work[0].down || 5;
+  const low = Math.min(...work.map(x => x.reps || 0));
+  if (low < 5) return { reps: Math.max(3, Math.min(5, low + 1)), down };
+  return down === 5 ? { reps: 3, down: 8 } : { reps: 5, down: 8 };
+}
+
+// How far along one workout's pull-up work got, as separate scores.
+function pullupScores(s) {
+  const out = { strict: 0, band: 0, negative: 0 };
+  const names = bandNames();
+  for (const e of s.exercises) for (const x of e.sets) {
+    if (x.warmup || !x.reps) continue;
+    if (PULLUP.test(e.name.trim()) && !x.band) { if (s.startedAt >= (Store.settings.pullupsFrom || '')) out.strict = Math.max(out.strict, x.reps); }
+    else if (e.pullup === 'assisted' && names.includes(x.band)) out.band = Math.max(out.band, (names.length - names.indexOf(x.band)) * 100 + x.reps);
+    else if (e.pullup === 'negatives') out.negative = Math.max(out.negative, (x.down || 5) * 100 + x.reps);
+  }
+  return out;
+}
+// No better on the strict set, the band work or the negatives in 4 weeks.
+function pullupsStalled() {
+  const since = new Date(Date.now() - 28 * 864e5).toISOString();
+  const scored = Store.sessions.filter(s => s.exercises.some(e => e.pullup || PULLUP.test(e.name.trim())))
+    .map(s => ({ date: s.startedAt, ...pullupScores(s) })).filter(x => x.strict || x.band || x.negative);
+  const before = scored.filter(x => x.date < since), recent = scored.filter(x => x.date >= since);
+  if (!before.length || recent.length < 3) return false;
+  const best = (list, k) => Math.max(...list.map(x => x[k]));
+  return ['strict', 'band', 'negative'].every(k => best(recent, k) <= best(before, k));
+}
+
+// Changes a session exercise to match the pull-up stage you're on.
+function applyPullupStep(e, max, hasMain) {
   if (e.pullup === 'main') {
-    if (max >= 3) {
-      const reps = max - 1;
-      e.sets = planSets(3, reps).map(x => ({ ...x, target: { reps, weight: null, seconds: null }, done: false }));
-      e.progressNote = `Best strict set: ${max}. Today: 3 × ${reps}.`;
-    } else {
-      e.progressNote = `Singles until you can do 3 strict reps${max ? ` (best so far: ${max})` : ''}.`;
-    }
-    // A max test every 2 weeks.
+    // A strict test every 2 weeks, before anything else.
     const last = lastPullupTest();
-    if (!last || Date.now() - new Date(last.startedAt) > 13 * 864e5) {
-      e.sets.unshift({ warmup: false, test: true, max: true, target: { reps: null, weight: null, seconds: null }, reps: null, weight: null, seconds: null, done: false });
+    const due = !last || Date.now() - new Date(last.startedAt) > 13 * 864e5;
+    const test = strictSet(null, { test: true, max: true });
+    if (!max) {
+      e.sets = [due ? test : strictSet(1)];
+      e.progressNote = 'Try one strict rep while you’re fresh. Tick it off either way: enter 0 if it’s not there yet.';
+      if (!due) {
+        e.skipped = true;
+        e.skipReason = `Next strict try: on or after ${shortDate(addDays(last.startedAt, 14))}.`;
+      }
+      return;
+    }
+    if (max >= 3) {
+      e.sets = strictSets(max);
+      e.progressNote = `Best strict set: ${max}. Today: ${PULLUP_GOAL.sets} × ${e.sets[0].target.reps}.`;
+    } else {
+      // Singles; once you can do 2, one more of the five becomes a double each time.
+      const done = countedSets(Store.lastPerformance(e)).filter(x => x.reps >= 2).length;
+      const doubles = max >= 2 ? Math.min(5, done + 1) : 0;
+      e.sets = Array.from({ length: 5 }, (_, i) => strictSet(i < doubles ? 2 : 1));
+      e.progressNote = `Best strict set: ${max}. Full rest between sets; build from singles to doubles.`;
+    }
+    if (due) {
+      e.sets.unshift(test);
       e.progressNote += ' Test first: one strict set, as many as you can.';
     }
-  } else if (e.pullup === 'negatives' && max >= 3) {
-    e.skipped = true;
-    e.skipReason = 'Not needed now: you can do 3 strict pull-ups.';
-  } else if (e.pullup === 'assisted') {
-    if (max >= 8) { e.skipped = true; e.skipReason = 'Band work is done: you can do 8 strict pull-ups.'; return; }
-    const names = bandNames();
-    const last = Store.lastPerformance(e);
-    const lastBand = last?.sets.find(x => x.band)?.band;
-    let band = lastBand && names.includes(lastBand) ? lastBand : names[names.length - 1];
-    const work = last ? last.sets.filter(x => !x.warmup) : [];
-    const top = e.repMax || 8;
-    const easy = work.length && work.every(x => (x.reps || 0) >= top && (!x.rpe || 10 - x.rpe >= 1));
-    if (easy && lastBand && names.indexOf(lastBand) > 0) {
-      band = names[names.indexOf(lastBand) - 1];
-      e.progressNote = `↓ Lighter band: ${band}. ${top} reps felt easy with ${lastBand}.`;
-    } else if (!e.progressNote) {
-      e.progressNote = `Band: ${band}. Move to a lighter band once every set reaches ${top}.`;
+  } else if (e.pullup === 'negatives') {
+    if (max >= 3) {
+      e.skipped = true;
+      e.skipReason = 'Not needed now: you can do 3 strict pull-ups.';
+      return;
     }
-    e.sets.forEach(x => { x.band = band; });
+    const goal = negativeGoal(Store.lastPerformance(e));
+    const count = max ? 2 : 3;
+    e.sets = Array.from({ length: count }, () => strictSet(goal.reps, { down: goal.down }));
+    e.cue = NEGATIVE_CUE(goal.down);
+    e.progressNote = `Today: ${count} × ${goal.reps}, ${goal.down} sec down.${goal.down === 5 ? ' Build to 5 reps, then slow down to 8 sec.' : ''} Sore elbows? Skip these first.`;
+  } else if (e.pullup === 'assisted') {
+    if (max >= 8) {
+      if (hasMain) { e.skipped = true; e.skipReason = 'Band work is done: you can do 8 strict pull-ups.'; return; }
+      Object.assign(e, { name: 'Pull-ups', equipment: 'bodyweight', effort: 'pullup', cue: 'Strict.', sets: strictSets(max) });
+      delete e.repMax;
+      e.progressNote = `Strict now, no band. Today: ${PULLUP_GOAL.sets} × ${e.sets[0].target.reps}.`;
+      return;
+    }
+    const names = bandNames();
+    const work = countedSets(Store.lastPerformance(e));
+    const lastBand = work.find(x => x.band)?.band;
+    let band = names.includes(lastBand) ? lastBand : names[names.length - 1];
+    const top = e.repMax || 8;
+    const bottom = e.sets.find(x => !x.warmup)?.target?.reps || 5;
+    let goal = bottom;
+    const easy = work.length && work.every(x => (x.reps || 0) >= top && (!x.rpe || 10 - x.rpe >= 1));
+    if (easy && names.indexOf(lastBand) > 0) {
+      band = names[names.indexOf(lastBand) - 1];
+      e.progressNote = `↓ Lighter band: ${band}. You got ${top} on every set with ${lastBand}.`;
+    } else {
+      if (work.length) goal = Math.max(bottom, Math.min(top, Math.min(...work.map(x => x.reps || 0)) + 1));
+      e.progressNote = `Band: ${band}. Aim for ${goal} today. Move to a lighter band once every set reaches ${top}.`;
+    }
+    e.sets.forEach(x => { x.band = band; x.reps = goal; x.target = { reps: goal, weight: null, seconds: null }; });
   }
+}
+// Runs the steps on a new workout, plus a heads-up after 4 weeks without progress.
+function applyPullupPlan(exercises) {
+  const max = strictPullupMax();
+  const list = exercises.filter(e => e.pullup);
+  const hasMain = list.some(e => e.pullup === 'main');
+  list.forEach(e => applyPullupStep(e, max, hasMain));
+  const first = list.find(e => !e.skipped);
+  if (first && pullupsStalled()) first.progressNote = `Pull-ups haven’t improved in 4 weeks: time to change something in the plan. ${first.progressNote || ''}`;
 }
 
 /* ---------- Checkpoints ---------- */
